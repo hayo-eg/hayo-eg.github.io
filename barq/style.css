@@ -82,3 +82,17 @@ label{display:block;margin:9px 0 4px;color:#94a3b8;font-size:12px}
 #rotate h2{font-size:34px;margin:10px 0 4px}#rotate p{color:#94a3b8;font-size:17px;margin:0}
 .rph{animation:rot 2.2s ease-in-out infinite}
 @keyframes rot{0%,25%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+
+.screen{touch-action:pan-y;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.screen *{touch-action:pan-y}
+.screen button{touch-action:manipulation}
+.porthint{display:none;background:#78350f;color:#fde68a;border-radius:10px;padding:6px 10px;font-size:13px;margin-bottom:8px;text-align:center}
+.panel .row{position:sticky;bottom:-16px;background:linear-gradient(transparent,#0f172a 30%);padding:12px 0 8px;margin-top:6px}
+@media (orientation:portrait){
+ .porthint{display:block}
+ .screen{align-items:flex-start;padding:8px 0}
+ .panel{max-height:none;width:96vw;margin:0 auto;overflow:visible}
+ .grid{grid-template-columns:1fr}
+ .teams{flex-direction:column}.vs{align-self:center}
+ .tp canvas{width:56px;height:56px}
+}

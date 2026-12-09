@@ -64,7 +64,7 @@ function startMatch() {
   show(null); $('hudBtns').classList.add('show'); $('touch').classList.toggle('show', UI.touch);
   UI.playing = true; UI.endShown = false;
   if (UI.touch) { try { const d = document.documentElement; const fs = (d.requestFullscreen || d.webkitRequestFullscreen || (() => { })).call(d); if (fs && fs.catch) fs.catch(() => { }); screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => { }); } catch (e) { } }
-  resize();
+  resize(); checkRotate();
 }
 function mkInput() { return { dx: 0, dy: 0, raw: { pass: false, shoot: false, lob: false, through: false, dash: false, dodge: false, switch: false }, prev: { pass: false, shoot: false, lob: false, through: false, dash: false, dodge: false, switch: false } }; }
 
@@ -73,7 +73,7 @@ function pauseGame(on) {
   G.paused = on; overlay('pause', on);
   if (on) { $('pauseCtl').innerHTML = ''; }
 }
-function toMenu() { UI.playing = false; G.paused = false; G.phase = 'menu'; $('hudBtns').classList.remove('show'); $('touch').classList.remove('show'); show('setup'); }
+function toMenu() { UI.playing = false; checkRotate(); G.paused = false; G.phase = 'menu'; $('hudBtns').classList.remove('show'); $('touch').classList.remove('show'); show('setup'); }
 
 function showEnd() {
   UI.endShown = true; $('hudBtns').classList.remove('show'); $('touch').classList.remove('show');
@@ -185,7 +185,7 @@ window.addEventListener('DOMContentLoaded', () => {
   requestAnimationFrame(loop);
 });
 function isPortrait() { return innerHeight > innerWidth && innerWidth < 900; }
-function checkRotate() { $('rotate').classList.toggle('need', isPortrait()); }
+function checkRotate() { $('rotate').classList.toggle('need', isPortrait() && UI.playing); }
 
 let last = 0;
 function loop(ts) {
