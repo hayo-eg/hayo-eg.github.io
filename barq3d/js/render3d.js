@@ -384,6 +384,7 @@ function makeRigTree(THREE) {
   const torso = o(); torso.position.y = 0.10; pelvis.add(torso);
   const neck = o(); neck.position.y = 0.50; torso.add(neck);
   const head = o(); head.position.y = 0.11; neck.add(head);
+  const hair = o(); hair.position.y = 0.008; head.add(hair);
   const collar = o(); collar.position.y = 0.49; torso.add(collar);
   const shL = o(); shL.position.set(0.172, 0.44, 0); torso.add(shL);
   const elL = o(); elL.position.y = -0.30; shL.add(elL);
@@ -398,7 +399,7 @@ function makeRigTree(THREE) {
   const knR = o(); knR.position.y = -0.44; hipR.add(knR);
   const anR = o(); anR.position.y = -0.40; knR.add(anR);
   return {
-    root: root, pelvis: pelvis, torso: torso, neck: neck, head: head, collar: collar,
+    root: root, pelvis: pelvis, torso: torso, neck: neck, head: head, hair: hair, collar: collar,
     uarmL: shL, farmL: elL, uarmR: shR, farmR: elR, cuffL: cuffL, cuffR: cuffR,
     thighL: hipL, shinL: knL, footL: anL, thighR: hipR, shinR: knR, footR: anR
   };
