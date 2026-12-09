@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>كورة 2D — Football Arena</title>
+<style>
+:root{--bg:#07120f;--panel:#10231d;--panel2:#17352a;--gold:#ffd166;--mint:#5ee0a0;--muted:#a9c2b6;--white:#f4fff9}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 0,#173b2b 0,#07120f 65%);color:var(--white);font-family:Tahoma,Arial,sans-serif;min-height:100vh}
+button,select{font:inherit}button{border:0;border-radius:12px;padding:11px 18px;background:linear-gradient(135deg,#ffd166,#f4a340);color:#172019;font-weight:800;cursor:pointer;transition:.15s}button:hover{transform:translateY(-2px);filter:brightness(1.08)}button.secondary{background:#244638;color:white;border:1px solid #426b58}button:disabled{opacity:.45;cursor:not-allowed}
+header{display:flex;align-items:center;justify-content:space-between;max-width:1400px;margin:auto;padding:18px 22px}header .brand{font-size:22px;font-weight:900;letter-spacing:.5px}header .brand span{color:var(--gold)}.tag{color:var(--muted);font-size:12px}
+main{max-width:1400px;margin:auto;padding:0 18px 24px}.screen{display:none}.screen.active{display:block}
+.menu{max-width:900px;margin:25px auto;background:linear-gradient(145deg,#10251d,#0b1914);border:1px solid #315643;border-radius:22px;padding:26px;box-shadow:0 25px 80px #0008}
+h1{font-size:clamp(28px,4vw,46px);margin:4px 0 8px}h2{margin:0 0 15px}.sub{color:var(--muted);line-height:1.7}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:20px 0}.field{display:flex;flex-direction:column;gap:7px}.field label{font-size:13px;color:#c5d9ce}.field select{background:#071710;color:white;border:1px solid #3b634d;border-radius:10px;padding:12px;outline:none}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}.controls{background:#0a1812;border:1px solid #294b38;border-radius:14px;padding:14px;margin-top:18px}.controls h3{margin:0 0 10px;color:var(--gold)}.keygrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.key{background:#183629;border-radius:8px;padding:8px;font-size:12px;color:#d8eee1}.key b{color:var(--gold);display:block;margin-bottom:3px}
+#gameScreen{position:relative}.hud{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#0c1b15;border:1px solid #315640;border-radius:14px;padding:10px 15px;margin:4px 0 10px}.score{display:flex;align-items:center;gap:13px;font-size:18px;font-weight:900}.teamchip{display:flex;align-items:center;gap:7px}.dot{width:12px;height:12px;border-radius:50%;display:inline-block}.clock{text-align:center;font-weight:900;color:var(--gold);font-size:20px}.smallhud{font-size:11px;color:var(--muted);text-align:left}
+.canvaswrap{position:relative;border:5px solid #263e31;border-radius:18px;overflow:hidden;box-shadow:0 20px 60px #0009;background:#174d31}canvas{display:block;width:100%;height:auto;aspect-ratio:1100/700;touch-action:none}
+.toast{position:absolute;top:18%;left:50%;transform:translate(-50%,-10px);background:#071710eF;border:1px solid #ffd166;border-radius:12px;padding:10px 20px;font-weight:900;opacity:0;pointer-events:none;transition:.25s;z-index:4;text-align:center}.toast.show{opacity:1;transform:translate(-50%,0)}
+.goalbanner{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:#06150dbb;z-index:5;text-align:center}.goalbanner.show{display:flex}.goalcard{background:linear-gradient(135deg,#153b29,#071710);border:2px solid var(--gold);border-radius:22px;padding:28px 45px;box-shadow:0 0 50px #ffd16655}.goalcard strong{font-size:clamp(35px,7vw,70px);color:var(--gold);display:block}
+.bottomrow{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap}.stamina{width:150px;height:8px;background:#294638;border-radius:10px;overflow:hidden;display:inline-block;vertical-align:middle}.stamina i{display:block;height:100%;background:var(--mint);width:100%}
+.overlay{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:#06120edb;z-index:8;padding:15px}.overlay.show{display:flex}.modal{background:#10251b;border:1px solid #41674f;border-radius:18px;padding:25px;max-width:480px;width:100%;text-align:center}.modal h2{color:var(--gold)}.modal p{color:var(--muted);line-height:1.7}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:18px 0}.stat{background:#19372a;padding:12px;border-radius:10px}.stat b{display:block;color:var(--gold);font-size:22px}.footnote{color:#88a797;font-size:11px;margin-top:12px;line-height:1.6}
+@media(max-width:650px){header{padding:12px}.grid{grid-template-columns:1fr}.menu{padding:18px;margin:12px auto}.hud{padding:8px}.score{font-size:14px;gap:7px}.smallhud{display:none}.keygrid{grid-template-columns:repeat(2,1fr)}}
+</style></head>
+<body>
+<header><div><div class="brand">⚽ <span>FOOTBALL</span> ARENA 2D</div><div class="tag">ملعبك — العب بطريقتك</div></div><div class="tag">HTML5 CANVAS · LOCAL / CPU</div></header>
+<main>
+<section id="menuScreen" class="screen active">
+<div class="menu">
+<div class="tag">إصدار تجريبي قابل للعب · 2D MATCH ENGINE</div>
+<h1>المباراة تبدأ من هنا.</h1><p class="sub">كرة قدم سريعة من منظور علوي، بتحكم مباشر، تمرير وتسديد وشحن قوة، خصم ذكي، ركلات ثابتة، وقت ونتيجة وإحصائيات.</p>
+<div class="grid">
+<div class="field"><label>وضع اللعب</label><select id="mode"><option value="cpu">ضد الكمبيوتر — VS CPU</option><option value="local">لاعبان على نفس الكيبورد</option></select></div>
+<div class="field"><label>مستوى الكمبيوتر</label><select id="difficulty"><option value="easy">سهل</option><option value="normal" selected>متوسط</option><option value="hard">صعب</option><option value="legend">أسطوري</option></select></div>
+<div class="field"><label>الفريق الأول</label><select id="team1"></select></div><div class="field"><label>الفريق الثاني</label><select id="team2"></select></div>
+<div class="field"><label>خطة الفريق الأول</label><select id="formation1"><option>4-3-3</option><option>4-4-2</option><option>3-5-2</option></select></div><div class="field"><label>مدة المباراة</label><select id="duration"><option value="180">3 دقائق</option><option value="300" selected>5 دقائق</option><option value="600">10 دقائق</option></select></div>
+</div>
+<div class="actions"><button id="startBtn">ابدأ المباراة ▶</button><button class="secondary" id="soundBtn">🔊 الصوت يعمل</button></div>
+<div class="controls"><h3>🎮 دليل التحكم — الفريق الأول</h3><div class="keygrid">
+<div class="key"><b>W A S D</b>الحركة في 8 اتجاهات</div><div class="key"><b>J</b>تمرير أرضي / ضغط دفاعي</div><div class="key"><b>K</b>تمريرة بينية للمساحة</div><div class="key"><b>L (اضغط مطولاً)</b>تسديد وشحن القوة</div><div class="key"><b>I</b>تمريرة عالية / عرضية</div><div class="key"><b>U</b>مراوغة / خداع سريع</div><div class="key"><b>Shift</b>اندفاع واستهلاك اللياقة</div><div class="key"><b>Q</b>تبديل اللاعب الدفاعي</div><div class="key"><b>P أو Esc</b>إيقاف مؤقت</div></div>
+<p class="footnote">لاعبان محلياً: اللاعب الثاني يستخدم الأسهم للحركة وNum 1 للتمرير وNum 2 للبينية وNum 3 للتسديد (اضغط مطولاً) وNum 4 للكرة العالية وNum 5 للمراوغة وRight Shift للاندفاع. يمكن استخدام أرقام الصف العلوي 1–5 عند عدم توفر لوحة الأرقام.</p></div>
+</div></section>
+<section id="gameScreen" class="screen">
+<div class="hud"><div class="score"><span class="teamchip"><i id="dot1" class="dot"></i><span id="name1">HOME</span></span><b id="score">0 — 0</b><span class="teamchip"><i id="dot2" class="dot"></i><span id="name2">AWAY</span></span></div><div class="clock"><span id="timer">05:00</span><div class="tag" id="period">الشوط الأول</div></div><div class="smallhud">اللياقة <span class="stamina"><i id="staminaBar"></i></span><br><span id="status">المباراة جارية</span></div></div>
+<div class="canvaswrap"><canvas id="pitch" width="1100" height="700"></canvas><div id="toast" class="toast"></div>
+<div id="goalBanner" class="goalbanner"><div class="goalcard"><strong>GOAL! ⚽</strong><div id="goalText">هدف رائع</div><p id="goalScore"></p><button id="continueBtn">استمرار المباراة</button></div></div>
+<div id="pauseOverlay" class="overlay"><div class="modal"><h2>⏸ إيقاف مؤقت</h2><p>المباراة متوقفة. خذ وقتك ثم ارجع للملعب.</p><button id="resumeBtn">استئناف</button> <button class="secondary" id="restartBtn">إعادة المباراة</button><button class="secondary" id="backBtn">القائمة الرئيسية</button><div class="controls"><h3>التحكم</h3><p class="footnote">WASD حركة · J تمرير/ضغط · K بينية · I عالية · L تسديد · U مهارة · Shift اندفاع · Q تبديل · P إيقاف</p></div></div></div>
+<div id="endOverlay" class="overlay"><div class="modal"><h2>صافرة النهاية 🏁</h2><h1 id="finalScore">0 — 0</h1><p id="finalNames"></p><div class="stats" id="statsGrid"></div><button id="againBtn">مباراة جديدة</button><button class="secondary" id="menuBtn">القائمة الرئيسية</button></div></div>
+</div><div class="bottomrow"><span class="tag">J تمرير · K بينية · I عالية · L تسديد · U مهارة · Shift سرعة</span><span class="tag" id="matchInfo">استحواذ 50% — تسديدات 0</span><button class="secondary" id="pauseBtn">⏸ إيقاف</button></div>
+</section></main>
+<script>
+(()=>{
+'use strict';
+const $=id=>document.getElementById(id), canvas=$('pitch'),ctx=canvas.getContext('2d');
+const W=1100,H=700, pitch={x:75,y:55,w:950,h:590}, cx=550,cy=350;
+const teams=[
+{name:'RED LIONS',short:'LIONS',primary:'#e34b4b',secondary:'#f7f1dc',attack:86,mid:80,def:76,speed:1.02},
+{name:'BLUE STARS',short:'STARS',primary:'#3988e8',secondary:'#f4f8ff',attack:82,mid:86,def:82,speed:1.00},
+{name:'GOLDEN FC',short:'GOLD',primary:'#e9b83e',secondary:'#17251e',attack:88,mid:78,def:74,speed:1.03},
+{name:'GREEN WAVE',short:'WAVE',primary:'#28a879',secondary:'#f4fff8',attack:77,mid:84,def:87,speed:.99},
+{name:'PURPLE CITY',short:'CITY',primary:'#8559c7',secondary:'#fff',attack:84,mid:82,def:79,speed:1.01},
+{name:'BLACK EAGLES',short:'EAGLES',primary:'#29333a',secondary:'#e6b84d',attack:80,mid:79,def:89,speed:.98},
+{name:'ORANGE ATHLETIC',short:'ATH',primary:'#ec812e',secondary:'#fff5e8',attack:85,mid:81,def:77,speed:1.04},
+{name:'WHITE COMETS',short:'COMETS',primary:'#e8eceb',secondary:'#2b6c50',attack:79,mid:88,def:80,speed:1.00}
+];
+teams.forEach((t,i)=>{let o=document.createElement('option');o.value=i;o.textContent=t.name;$('team1').append(o);let p=o.cloneNode(true);$('team2').append(p)});
+$('team2').value='1';
+let soundOn=true,audio=null,keys={},prevKeys={},game=null,last=0,raf=0;
+function beep(freq=440,dur=.12,type='sine',vol=.05){if(!soundOn)return;try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();let o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.value=freq;g.gain.setValueAtTime(vol,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+dur);o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+dur)}catch(e){}}
+function whistle(){beep(1550,.18,'square',.035);setTimeout(()=>beep(1250,.22,'square',.03),100)}
+function showToast(s){$('toast').textContent=s;$('toast').classList.add('show');clearTimeout(showToast.t);showToast.t=setTimeout(()=>$('toast').classList.remove('show'),1500)}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v))}function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}function norm(x,y){let l=Math.hypot(x,y)||1;return{x:x/l,y:y/l}}
+function pressed(k){return !!keys[k.toLowerCase()]&&!prevKeys[k.toLowerCase()]}function held(k){return !!keys[k.toLowerCase()]}
+window.addEventListener('keydown',e=>{let k=e.key.toLowerCase();if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(k))e.preventDefault();keys[k]=true;if(k==='escape'||k==='p')togglePause()});
+window.addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});
+function makeTeam(t,side,formation){let coords=formation==='4-4-2'?[[.04,.5],[.18,.25],[.18,.75],[.32,.16],[.32,.39],[.32,.61],[.32,.84],[.51,.32],[.51,.68],[.72,.36],[.72,.64]]:formation==='3-5-2'?[[.04,.5],[.2,.25],[.2,.5],[.2,.75],[.43,.12],[.43,.31],[.43,.5],[.43,.69],[.43,.88],[.72,.36],[.72,.64]]:[[.04,.5],[.2,.2],[.2,.4],[.2,.6],[.2,.8],[.43,.28],[.43,.5],[.43,.72],[.72,.2],[.72,.5],[.72,.8]];
+return coords.map((p,i)=>{let x=p[0]*pitch.w+pitch.x,y=p[1]*pitch.h+pitch.y;if(side===1)x=2*cx-x;return {x,y,vx:0,vy:0,homeX:x,homeY:y,team:side,idx:i,num:i===0?1:i+1,gk:i===0,stamina:100,angle:side===0?0:Math.PI,skill:0,card:0,celebrate:0}})}
+function newGame(){let t1=teams[+$('team1').value],t2=teams[+$('team2').value];if(t1===t2){showToast('اختر فريقين مختلفين');return}
+let mode=$('mode').value,formation=$('formation1').value;game={teams:[t1,t2],players:[makeTeam(t1,0,formation),makeTeam(t2,1,'4-3-3')],score:[0,0],time:+$('duration').value,initialTime:+$('duration').value,mode,difficulty:$('difficulty').value,ball:{x:cx,y:cy,vx:0,vy:0,z:0,vz:0,spin:0,owner:null,lastTouch:null},active:[8,8],pending:[null,null],charge:[0,0],stats:[stats(),stats()],state:'playing',setpiece:null,toastTimer:0,hit:0,celebration:0,scorer:null,possess:0,ref:{x:cx,y:cy},half:false,stoppage:0,offsideLine:0,passCount:0};
+$('name1').textContent=t1.short;$('name2').textContent=t2.short;$('dot1').style.background=t1.primary;$('dot2').style.background=t2.primary;$('score').textContent='0 — 0';$('timer').textContent=formatTime(game.time);$('period').textContent='الشوط الأول';$('gameScreen').classList.add('active');$('menuScreen').classList.remove('active');$('goalBanner').classList.remove('show');$('pauseOverlay').classList.remove('show');$('endOverlay').classList.remove('show');$('staminaBar').style.width='100%';$('status').textContent='صافرة البداية';whistle();showToast('صافرة البداية — بالتوفيق!');last=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(loop)}
+function stats(){return{shots:0,on:0,passes:0,corners:0,fouls:0,possession:0,possTime:0}}
+function formatTime(s){s=Math.max(0,Math.ceil(s));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
+function togglePause(){if(!game||game.state==='ended'||game.state==='goal')return;if(game.state==='paused'){game.state='playing';$('pauseOverlay').classList.remove('show');last=performance.now();raf=requestAnimationFrame(loop)}else if(game.state==='playing'){game.state='paused';$('pauseOverlay').classList.add('show')}}
+$('startBtn').onclick=newGame;$('soundBtn').onclick=()=>{soundOn=!soundOn;$('soundBtn').textContent=soundOn?'🔊 الصوت يعمل':'🔇 الصوت مكتوم';if(soundOn)beep()};
+$('pauseBtn').onclick=togglePause;$('resumeBtn').onclick=togglePause;$('restartBtn').onclick=newGame;$('againBtn').onclick=newGame;$('continueBtn').onclick=()=>{if(!game)return;game.state='playing';game.celebration=0;$('goalBanner').classList.remove('show');last=performance.now();raf=requestAnimationFrame(loop)};
+$('backBtn').onclick=$('menuBtn').onclick=()=>{cancelAnimationFrame(raf);game=null;$('gameScreen').classList.remove('active');$('menuScreen').classList.add('active')};
+function ownerPlayer(){if(!game.ball.owner)return null;return game.players[game.ball.owner.team][game.ball.owner.idx]}
+function getActive(side){return game.players[side][game.active[side]]}
+function switchPlayer(side){let ball=game.ball,arr=game.players[side],best=game.active[side],score=1e9;arr.forEach((p,i)=>{if(p.gk)return;let d=dist(p,ball)+(p.team===ball.lastTouch?.team?0:0);if(d<score){score=d;best=i}});game.active[side]=best}
+function targetGoal(side){return {x:side===0?pitch.x+pitch.w:pitch.x,y:cy}}
+function kick(p,kind,power,aimX,aimY){let b=game.ball,side=p.team,goal=targetGoal(side),target=null;
+let teammates=game.players[side].filter(q=>q!==p&&!q.gk);
+let dir=norm(aimX||((side===0)?1:-1),aimY||0);
+if(kind==='pass'||kind==='through'||kind==='loft'){let best=null,bestScore=-1e9;for(let q of teammates){let forward=(q.x-p.x)*(side===0?1:-1);let d=dist(p,q);let ahead=(q.x-p.x)*dir.x+(q.y-p.y)*dir.y;let score=ahead*.9-d*.23+Math.random()*8;if(kind==='through')score+=forward*.45;if(score>bestScore){bestScore=score;best=q}}target=best}
+if(kind==='shoot'){let gx=goal.x,gy=cy;let aim=norm((gx-p.x),clamp(aimY,-1,1)*220+(cy-p.y)*.12);let accuracy=(game.teams[side].attack/100)*(.78+p.stamina/500);dir=norm(aim.x+(Math.random()-.5)*(.2-accuracy*.12),aim.y+(Math.random()-.5)*(.35-accuracy*.2));game.stats[side].shots++;if(Math.abs(b.y-cy)<pitch.h*.24)game.stats[side].on++}
+else if(target){let lead=kind==='through'?(.18+power*.16):.04;dir=norm(target.x-p.x+target.vx*lead-p.x*.0,target.y-p.y+target.vy*lead-p.y*.0);if(kind==='loft')b.vz=4.5+power*2.2;game.stats[side].passes++;game.passCount++}
+else dir=norm(aimX,aimY);
+let team=game.teams[side],boost=kind==='shoot'?team.attack/85:team.mid/85;let speed=(kind==='shoot'?8.5:kind==='loft'?6.6:kind==='through'?7.2:6.2)*(.65+power*.55)*boost;
+b.x=p.x+dir.x*17;b.y=p.y+dir.y*17;b.vx=dir.x*speed;b.vy=dir.y*speed;b.spin=kind==='shoot'?dir.y*.035:0;b.owner=null;b.lastTouch={team:side,idx:p.idx};p.vx-=dir.x*1.2;p.vy-=dir.y*1.2;beep(kind==='shoot'?190:kind==='loft'?360:270,kind==='shoot'?.2:.1,'triangle',.055);game.pending[side]=null}
+function playerAction(side,kind){let p=getActive(side),b=game.ball;if(game.state!=='playing')return;if(ownerPlayer()===p){if(kind==='pass'||kind==='through'||kind==='loft'){let aim=playerAim(side,p);kick(p,kind,.5,aim.x,aim.y)}else if(kind==='skill'){if(p.skill<=0){let a=playerAim(side,p);p.vx+=a.x*5;p.vy+=a.y*5;p.skill=1.0;beep(620,.08,'sawtooth',.035)}}}
+else if(kind==='press'){p.press=0.8;let target=ownerPlayer();if(target){let d=norm(target.x-p.x,target.y-p.y);p.vx+=d.x*2;p.vy+=d.y*2}}
+else if(kind==='tackle'){let target=ownerPlayer();if(target&&dist(p,target)<40){let behind=(target.x-p.x)*(target.team===0?1:-1)<-4;let chance=behind?.28:.68;if(Math.random()<chance){if(Math.random()<.16){game.stats[side].fouls++;whistle();showToast('خطأ! ركلة حرة');game.ball.owner=null;game.ball.vx=game.ball.vy=0;game.ball.x=(p.x+target.x)/2;game.ball.y=(p.y+target.y)/2;game.setpiece={type:'free',team:side,x:game.ball.x,y:game.ball.y};}else{game.ball.owner={team:side,idx:p.idx};game.ball.vx=game.ball.vy=0;beep(110,.1,'square',.04);showToast('افتكاك ناجح!')}}else{p.vx-=2;p.vy-=2}}}
+}
+function playerAim(side,p){let x=0,y=0;if(side===0){x=(held('d')?1:0)-(held('a')?1:0);y=(held('s')?1:0)-(held('w')?1:0)}else{x=(held('arrowright')?1:0)-(held('arrowleft')?1:0);y=(held('arrowdown')?1:0)-(held('arrowup')?1:0)}if(!x&&!y){x=side===0?1:-1;y=(p.y-cy)*-.001}return norm(x,y)}
+function controls(dt){let sides=game.mode==='local'?2:1;for(let s=0;s<sides;s++){let p=getActive(s),owner=ownerPlayer(),mine=owner===p,move=playerAim(s,p),run=s===0?held('shift'):held('rightshift');let speed=(mine?2.05:1.95)*game.teams[s].speed*(run&&p.stamina>0?1.48:1);if(Math.hypot(move.x,move.y)>.01){p.vx+=move.x*speed*dt*9;p.vy+=move.y*speed*dt*9;p.angle=Math.atan2(move.y,move.x);if(run&&p.stamina>0)p.stamina=Math.max(0,p.stamina-20*dt);else p.stamina=Math.min(100,p.stamina+7*dt)}else p.stamina=Math.min(100,p.stamina+9*dt);
+let map=s===0?{pass:'j',through:'k',loft:'i',shoot:'l',skill:'u',press:'j',tackle:'l',switch:'q'}:{pass:'1',through:'2',loft:'4',shoot:'3',skill:'5',press:'1',tackle:'3',switch:'0'};
+if(pressed(map.switch)&&!mine)switchPlayer(s);
+if(mine&&pressed(map.pass))playerAction(s,'pass');if(mine&&pressed(map.through))playerAction(s,'through');if(mine&&pressed(map.loft))playerAction(s,'loft');if(mine&&pressed(map.skill))playerAction(s,'skill');
+if(!mine&&pressed(map.pass))playerAction(s,'press');if(!mine&&pressed(map.shoot))playerAction(s,'tackle');
+if(held(map.shoot)&&mine)game.charge[s]=Math.min(1,game.charge[s]+dt*1.25);if(!held(map.shoot)&&game.charge[s]>0&&mine){let power=game.charge[s];game.charge[s]=0;let aim=playerAim(s,p);kick(p,'shoot',power,aim.x,aim.y)}
+if(s===0&&pressed('c')&&!mine)playerAction(s,'press');
+}
+if(pressed('q')&&game.mode==='local')switchPlayer(1);
+}
+function aiUpdate(dt){let side=1,arr=game.players[side],ball=game.ball,own=ownerPlayer(),difficulty={easy:.48,normal:.68,hard:.84,legend:.96}[game.difficulty];let chase=arr.filter(p=>!p.gk).sort((a,b)=>dist(a,ball)-dist(b,ball))[0];arr.forEach(p=>{if(p.gk){p.tx=p.homeX+Math.sin((ball.y-cy)/180)*8;p.ty=cy;return}let isOwner=own===p;if(isOwner){let goal=targetGoal(side),near=game.players[0].filter(q=>!q.gk&&dist(q,p)<75).length;let forward=(p.x-goal.x);p.tx=p.x-3;p.ty=p.y+(cy-p.y)*.04;
+if(Math.abs(forward)<310&&Math.random()<dt*(.55+difficulty)){kick(p,'shoot',.65+Math.random()*.25,-1,(cy-p.y)/220);return}
+if(near>0&&Math.random()<dt*(.7+difficulty*.5)){kick(p,Math.random()<.5?'through':'pass',.5,-1,(cy-p.y)*.002);return}
+p.tx+=-difficulty*1.2;p.ty+=Math.sin(performance.now()/450+p.idx)*.7;
+}else if(p===chase&&ball.owner?.team===0){p.tx=ball.x;p.ty=ball.y;if(dist(p,ball)<30&&Math.random()<dt*2){let target=ownerPlayer();if(target&&dist(p,target)<35){if(Math.random()<difficulty*.55){ball.owner={team:1,idx:p.idx};ball.vx=ball.vy=0;showToast('الخصم افتك الكرة')}}}}
+else{let formationBias=p.homeY+(ball.y-cy)*.18;let attackShift=ball.owner?.team===1?-55:ball.owner?.team===0?35:0;p.tx=p.homeX+attackShift;p.ty=formationBias}
+});}
+function physics(dt){let b=game.ball,owner=ownerPlayer();for(let s=0;s<2;s++)game.players[s].forEach(p=>{let tx=p.tx??p.homeX,ty=p.ty??p.homeY;if(p===getActive(s)&&s===0||p===getActive(s)&&game.mode==='local'){}else if(game.mode==='cpu'&&s===1){}else if(!owner&&p.team===b.lastTouch?.team&&dist(p,b)<45){tx=b.x;ty=b.y}
+let dx=tx-p.x,dy=ty-p.y;if(Math.hypot(dx,dy)>3){let n=norm(dx,dy);p.vx+=n.x*1.5*dt*7;p.vy+=n.y*1.5*dt*7}
+let drag=Math.pow(.86,dt*60);p.vx*=drag;p.vy*=drag;p.x+=p.vx*dt*60;p.y+=p.vy*dt*60;p.x=clamp(p.x,pitch.x+8,pitch.x+pitch.w-8);p.y=clamp(p.y,pitch.y+8,pitch.y+pitch.h-8);p.skill=Math.max(0,p.skill-dt);p.press=Math.max(0,(p.press||0)-dt)});
+if(owner){let p=owner;let aim=norm(p.vx,p.vy);b.x=p.x+aim.x*14;b.y=p.y+aim.y*14;b.vx=p.vx*.7;b.vy=p.vy*.7;b.z=0;b.vz=0;for(let s=0;s<2;s++)game.players[s].forEach(q=>{if(q!==p&&dist(q,b)<15){if(q.team!==p.team&&Math.random()<dt*1.2){game.ball.owner={team:q.team,idx:q.idx};showToast('تغيير الاستحواذ')}}})}
+else{b.x+=b.vx*dt*60;b.y+=b.vy*dt*60;b.vx*=Math.pow(.985,dt*60);b.vy*=Math.pow(.985,dt*60);b.spin*=.98;b.vy+=b.spin*dt*60;b.z+=b.vz*dt*60;b.vz-=.22*dt*60;if(b.z<0){b.z=0;b.vz*=-.32;if(Math.abs(b.vz)<.4)b.vz=0}
+if(Math.hypot(b.vx,b.vy)<.25&&b.z===0){let closest=null,d=24;game.players.flat().forEach(p=>{if(dist(p,b)<d){closest=p;d=dist(p,b)}});if(closest){b.owner={team:closest.team,idx:closest.idx};b.vx=b.vy=0}}
+}
+}
+function scoreGoal(side){game.score[side]++;$('score').textContent=game.score[0]+' — '+game.score[1];let scorer=game.ball.lastTouch?game.players[game.ball.lastTouch.team][game.ball.lastTouch.idx]:game.players[side][9];game.scorer=scorer;game.state='goal';game.celebration=0;game.hit=.22;game.ball.vx=game.ball.vy=0;game.ball.owner=null;game.players[side].forEach(p=>p.celebrate=2);$('goalText').textContent=(scorer?scorer.num+' — ':'')+game.teams[side].name;$('goalScore').textContent=game.score[0]+' — '+game.score[1];$('goalBanner').classList.add('show');$('status').textContent='هدف!';beep(600,.25,'sawtooth',.07);setTimeout(()=>beep(800,.3,'sawtooth',.06),180);setTimeout(()=>beep(1000,.35,'sawtooth',.06),350)}
+function rules(dt){let b=game.ball;if(game.state==='goal'){game.celebration+=dt;return}
+let left=b.x<pitch.x-8,right=b.x>pitch.x+pitch.w+8,top=b.y<pitch.y-8,bottom=b.y>pitch.y+pitch.h+8;
+if((left||right)&&b.y>cy-90&&b.y<cy+90&&b.z<2){scoreGoal(left?1:0);return}
+if(left||right||top||bottom){let side=b.lastTouch?.team??0;if(left||right){if(b.y>=cy-95&&b.y<=cy+95){game.setpiece={type:'goalkick',team:side===0?1:0};}else game.setpiece={type:'corner',team:side===0?1:0};}else game.setpiece={type:'throw',team:side===0?1:0,x:clamp(b.x,pitch.x+3,pitch.x+pitch.w-3),y:top?pitch.y+4:pitch.y+pitch.h-4};game.ball.owner=null;game.ball.vx=game.ball.vy=0;game.ball.x=clamp(b.x,pitch.x+12,pitch.x+pitch.w-12);game.ball.y=clamp(b.y,pitch.y+12,pitch.y+pitch.h-12);let sp=game.setpiece;if(sp.type==='corner'){sp.x=left?pitch.x+2:pitch.x+pitch.w-2;sp.y=b.y<cy?pitch.y+2:pitch.y+pitch.h-2;game.stats[sp.team].corners++}else if(sp.type==='goalkick'){sp.x=sp.team===0?pitch.x+55:pitch.x+pitch.w-55;sp.y=cy}showToast(sp.type==='corner'?'ركلة ركنية':sp.type==='throw'?'رمية تماس':'ركلة مرمى');beep(1000,.12,'square',.03);game.ball.x=sp.x;game.ball.y=sp.y;game.ball.owner={team:sp.team,idx:sp.type==='goalkick'?0:Math.max(1,Math.min(10,sp.team===0?8:8))};game.ball.vx=game.ball.vy=0;game.setpiece=null}
+if(b.x>pitch.x+pitch.w+15||b.x<pitch.x-15)b.vx*=-.5;if(b.y>pitch.y+pitch.h+15||b.y<pitch.y-15)b.vy*=-.5;
+}
+function draw(){ctx.clearRect(0,0,W,H);
+// stands
+ctx.fillStyle='#26352d';ctx.fillRect(0,0,W,H);for(let i=0;i<250;i++){let x=(i*83)%W,y=i%2?18:682;ctx.fillStyle=['#e9bd60','#d8e5db','#d65d57','#75b8df'][i%4];ctx.globalAlpha=.35+(i%4)*.12;ctx.fillRect(x,y,5,5)}ctx.globalAlpha=1;
+ctx.fillStyle='#17623b';ctx.fillRect(pitch.x,pitch.y,pitch.w,pitch.h);
+for(let i=0;i<10;i++){ctx.fillStyle=i%2?'#1c7043':'#1a693f';ctx.fillRect(pitch.x+i*pitch.w/10,pitch.y,pitch.w/10,pitch.h)}
+ctx.strokeStyle='#e5f2e6';ctx.lineWidth=3;ctx.strokeRect(pitch.x,pitch.y,pitch.w,pitch.h);ctx.beginPath();ctx.moveTo(cx,pitch.y);ctx.lineTo(cx,pitch.y+pitch.h);ctx.stroke();ctx.beginPath();ctx.arc(cx,cy,85,0,Math.PI*2);ctx.stroke();ctx.fillStyle='#e5f2e6';ctx.beginPath();ctx.arc(cx,cy,4,0,7);ctx.fill();
+for(let s=0;s<2;s++){let gx=s===0?pitch.x:pitch.x+pitch.w;ctx.strokeRect(s===0?pitch.x:pitch.x+pitch.w-150,cy-145,150,290);ctx.strokeRect(s===0?pitch.x:pitch.x+pitch.w-65,cy-75,65,150);ctx.beginPath();ctx.arc(s===0?pitch.x+105:pitch.x+pitch.w-105,cy,3,0,7);ctx.fill();ctx.strokeRect(s===0?pitch.x-22:pitch.x+pitch.w,cy-55,22,110);ctx.strokeStyle='#d9e8dd';ctx.lineWidth=2;for(let j=0;j<7;j++){ctx.beginPath();ctx.moveTo(s===0?pitch.x-22:pitch.x+pitch.w+j*3.1,cy-55);ctx.lineTo(s===0?pitch.x-22:pitch.x+pitch.w+22,cy-55+j*18);ctx.stroke()}ctx.strokeStyle='#e5f2e6'}
+for(let s=0;s<2;s++)for(let p of game.players[s])drawPlayer(p);
+let b=game.ball;ctx.fillStyle='#07110c88';ctx.beginPath();ctx.ellipse(b.x,b.y+5,8+b.z*.7,4+b.z*.3,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(b.x,b.y-b.z,6+b.z*.18,0,7);ctx.fill();ctx.strokeStyle='#222';ctx.lineWidth=1;ctx.beginPath();ctx.arc(b.x,b.y-b.z,3,0,7);ctx.stroke();
+drawRef();if(game.charge[0]>0){ctx.fillStyle='#07110caa';ctx.fillRect(20,20,160,13);ctx.fillStyle='#ffd166';ctx.fillRect(20,20,160*game.charge[0],13);ctx.strokeStyle='white';ctx.strokeRect(20,20,160,13);ctx.fillStyle='white';ctx.font='12px Tahoma';ctx.fillText('POWER',20,48)}
+}
+function drawPlayer(p){let active=game.active[p.team]===p.idx&&(p.team===0||game.mode==='local');ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.angle||0);ctx.fillStyle='#06130b77';ctx.beginPath();ctx.ellipse(0,8,12,6,0,0,7);ctx.fill();ctx.fillStyle=p.team===0?game.teams[0].primary:game.teams[1].primary;ctx.beginPath();ctx.ellipse(0,0,10,12,0,0,7);ctx.fill();ctx.fillStyle=p.team===0?game.teams[0].secondary:game.teams[1].secondary;ctx.fillRect(-7,8,14,5);ctx.fillStyle='#f1c9a5';ctx.beginPath();ctx.arc(0,-11,6,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.font='bold 8px Arial';ctx.textAlign='center';ctx.fillText(p.num,0,3);ctx.fillStyle='#151c19';ctx.fillRect(-7,13,5,4);ctx.fillRect(2,13,5,4);ctx.restore();if(active){ctx.strokeStyle='#ffe17a';ctx.lineWidth=2;ctx.beginPath();ctx.arc(p.x,p.y-22,8,0,7);ctx.stroke();ctx.fillStyle='#ffe17a';ctx.beginPath();ctx.moveTo(p.x,p.y-32);ctx.lineTo(p.x-5,p.y-40);ctx.lineTo(p.x+5,p.y-40);ctx.fill()}if(p.card){ctx.fillStyle='#ffdf3e';ctx.fillRect(p.x+11,p.y-20,5,8)}}
+function drawRef(){ctx.fillStyle='#f1eee1';ctx.beginPath();ctx.arc(game.ref.x,game.ref.y,5,0,7);ctx.fill();ctx.strokeStyle='#222';ctx.stroke()}
+function updateHud(){ $('timer').textContent=formatTime(game.time);$('staminaBar').style.width=getActive(0).stamina+'%';$('matchInfo').textContent='تمريرات '+game.passCount+' · تسديدات '+game.stats[0].shots+' — '+game.stats[1].shots}
+function loop(now){if(!game||game.state!=='playing')return;let dt=Math.min(.033,(now-last)/1000||.016);last=now;game.time-=dt;if(game.time<=0){game.time=0;endGame();return}
+controls(dt);if(game.mode==='cpu')aiUpdate(dt);else aiUpdateLocal();
+physics(dt);rules(dt);game.ref.x+=(cx-game.ref.x)*dt*.25;game.ref.y+=(cy-game.ref.y)*dt*.25;
+game.stats.forEach((s,i)=>{if(ownerPlayer()?.team===i){s.possTime+=dt}});let total=game.stats[0].possTime+game.stats[1].possTime;game.stats.forEach(s=>s.possession=total?s.possTime/total*100:50);
+draw();updateHud();prevKeys={...keys};raf=requestAnimationFrame(loop)}
+function aiUpdateLocal(){let side=1,arr=game.players[side],ball=game.ball,own=ownerPlayer(),chase=arr.filter(p=>!p.gk).sort((a,b)=>dist(a,ball)-dist(b,ball))[0];arr.forEach(p=>{if(p.gk){p.tx=p.homeX;p.ty=cy;return}if(p===getActive(1))return;if(own===p){p.tx=p.x;p.ty=p.y;if(p.x<pitch.x+300)kick(p,'pass',.4,-1,0)}else if(p===chase&&ball.owner?.team===0){p.tx=ball.x;p.ty=ball.y}else{p.tx=p.homeX+(ball.owner?.team===1?-30:20);p.ty=p.homeY+(ball.y-cy)*.1}})}
+function endGame(){game.state='ended';whistle();$('endOverlay').classList.add('show');$('finalScore').textContent=game.score[0]+' — '+game.score[1];$('finalNames').textContent=game.teams[0].name+'  ×  '+game.teams[1].name;let a=game.stats[0],b=game.stats[1];$('statsGrid').innerHTML=`<div class="stat"><b>${Math.round(a.possession)}%</b>استحواذ الفريق الأول</div><div class="stat"><b>${a.shots} - ${b.shots}</b>التسديدات</div><div class="stat"><b>${a.passes} - ${b.passes}</b>التمريرات</div><div class="stat"><b>${a.corners} - ${b.corners}</b>الركنيات</div><div class="stat"><b>${a.fouls} - ${b.fouls}</b>الأخطاء</div><div class="stat"><b>${a.on} - ${b.on}</b>على المرمى</div>`;cancelAnimationFrame(raf)}
+})();
+</script></body></html>
