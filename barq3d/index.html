@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b1020">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>برق 3D | BARQ FC 3D</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<script>
+/* stale-cache guard: if the server has a newer build than this page, reload once with a fresh query */
+(function(){var B='20261209165208';window.BUILD=B;if(B==='20261209165208')return;
+fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.text()}).then(function(v){v=v.trim();
+if(v&&v!==B){var k='barq3d_reload_'+v;if(!sessionStorage.getItem(k)){sessionStorage.setItem(k,'1');location.replace(location.pathname+'?v='+v)}}}).catch(function(){})})();
+</script>
+<link rel="stylesheet" href="style.css?v=20261209165208">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<!-- start screen -->
+<section id="splash" class="screen show">
+  <div class="splash-in">
+    <svg class="logo" viewBox="0 0 120 120" aria-hidden="true">
+      <defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fde047"/><stop offset="1" stop-color="#f59e0b"/></linearGradient></defs>
+      <path d="M60 6 L108 20 V62 C108 92 84 108 60 116 C36 108 12 92 12 62 V20 Z" fill="#0f172a" stroke="url(#lg)" stroke-width="5"/>
+      <circle cx="60" cy="58" r="30" fill="#fff"/>
+      <path d="M60 36 L72 44 L68 58 L52 58 L48 44 Z" fill="#111"/>
+      <path d="M66 20 L44 62 L58 62 L52 100 L82 52 L66 52 Z" fill="url(#lg)" stroke="#0f172a" stroke-width="3" stroke-linejoin="round"/>
+    </svg>
+    <h1>برق</h1>
+    <div class="en">BARQ FC</div>
+    <p class="tag">نفس اللعبة، دلوقتي بعمق 3D</p>
+    <p class="small" style="color:#fde047">الرقم اللي فوق على الشمال = الـ FPS على تليفونك</p>
+    <button class="btn big" id="btnPlay">العب</button>
+    <div class="small">لمس على الموبايل · كيبورد على اللابتوب</div>
+  </div>
+</section>
+
+<!-- setup -->
+<section id="setup" class="screen">
+  <div class="panel">
+    <div class="porthint">📱 الأفضل تلعب والموبايل بالعرض</div><header><h2>إعداد المباراة</h2><button class="icon" id="btnMuteSetup" title="كتم">🔊</button></header>
+    <div class="grid">
+      <div class="col">
+        <label>الوضع</label>
+        <div class="seg" id="segMode"><button data-v="1" class="on">ضد الكمبيوتر</button><button data-v="2">لاعبين على نفس الجهاز</button></div>
+        <label>مستوى الصعوبة</label>
+        <div class="seg" id="segDiff"><button data-v="easy">سهل</button><button data-v="medium" class="on">متوسط</button><button data-v="hard">صعب</button><button data-v="legendary">أسطوري</button></div>
+        <label>مدة المباراة</label>
+        <div class="seg" id="segMin"><button data-v="2">٢ د</button><button data-v="3" class="on">٣ د</button><button data-v="5">٥ د</button><button data-v="10">١٠ د</button></div>
+        <label>مخطط الكيبورد (اللاعب الأول)</label>
+        <div class="seg" id="segScheme"><button data-v="A" class="on">WASD</button><button data-v="B">الأسهم</button></div>
+        <button class="btn ghost" id="btnShowCtl">عرض التحكم</button>
+      </div>
+      <div class="col teams">
+        <div class="tp" id="tp0"></div>
+        <div class="vs">ضد</div>
+        <div class="tp" id="tp1"></div>
+      </div>
+    </div>
+    <div class="row"><button class="btn big" id="btnStart">ابدأ المباراة</button><button class="btn ghost" id="btnBack">رجوع</button></div>
+  </div>
+</section>
+
+<!-- pause -->
+<section id="pause" class="screen">
+  <div class="panel narrow">
+    <h2>إيقاف مؤقت</h2>
+    <button class="btn" id="pResume">استئناف</button>
+    <button class="btn" id="pRestart">إعادة المباراة</button>
+    <button class="btn" id="pControls">إعدادات التحكم</button>
+    <button class="btn" id="pMute">الصوت: شغال</button>
+    <button class="btn ghost" id="pMenu">العودة للقائمة</button>
+    <div id="pauseCtl" class="ctl"></div>
+  </div>
+</section>
+
+<!-- controls modal -->
+<section id="ctlModal" class="screen">
+  <div class="panel">
+    <h2>لوحة التحكم</h2>
+    <div class="seg" id="segScheme2"><button data-v="A">WASD</button><button data-v="B">الأسهم</button></div>
+    <div id="ctlBody" class="ctl"></div>
+    <button class="btn" id="ctlClose">تمام</button>
+  </div>
+</section>
+
+<!-- end -->
+<section id="end" class="screen">
+  <div class="panel">
+    <h2 id="endTitle">نهاية المباراة</h2>
+    <div class="endscore"><span id="endA"></span><b id="endS"></b><span id="endB"></span></div>
+    <table class="stats" id="endStats"></table>
+    <div class="row"><button class="btn big" id="eAgain">إعادة</button><button class="btn ghost" id="eMenu">القائمة</button></div>
+  </div>
+</section>
+
+<div id="rotate"><div class="rin"><svg viewBox="0 0 100 100" width="110" height="110" class="rph"><rect x="34" y="10" width="32" height="80" rx="6" fill="none" stroke="#fde047" stroke-width="5"/><circle cx="50" cy="80" r="3" fill="#fde047"/></svg><h2>لف الموبايل</h2><p>اللعبة بتشتغل بالعرض بس</p></div></div>
+
+<!-- in-game buttons and touch controls -->
+<div id="hudBtns">
+  <button class="icon" id="btnPause" aria-label="إيقاف">⏸</button>
+  <button class="icon" id="btnMute" aria-label="كتم">🔊</button>
+</div>
+<div id="touch">
+  <div id="joyArea"><div id="joyBase"><div id="joyKnob"></div></div></div>
+  <div id="btns">
+    <button data-b="shoot" class="tb b-shoot"><span>تسديد</span><i>↔ لفّ</i></button>
+    <button data-b="pass" class="tb b-pass"><span>تمرير</span></button>
+    <button data-b="through" class="tb b-through"><span>بيني</span></button>
+    <button data-b="lob" class="tb b-lob"><span>عرضية</span></button>
+    <button data-b="dash" class="tb b-dash"><span>جري</span><i>لمسة = مراوغة</i></button>
+  </div>
+</div>
+</div>
+
+<script type="importmap">{"imports":{"three":"./js/three.module.min.js"}}</script>
+<script type="module">import * as THREE from "three"; window.THREE = THREE; window.__threeReady = true;</script>
+<script src="js/data.js?v=20261209165208"></script>
+<script src="js/audio.js?v=20261209165208"></script>
+<script src="js/game.js?v=20261209165208"></script>
+<script src="js/ai.js?v=20261209165208"></script>
+<script src="js/render3d.js?v=20261209165208"></script>
+<script src="js/ui3d.js?v=20261209165208"></script>
+
+</body>
+</html>
