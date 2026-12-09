@@ -629,7 +629,7 @@ function syncPlayers(dt, now) {
     }
     if (isHero && R3.heroHead) {
       rig.head.matrixWorld.decompose(R3.heroHead.position, R3.heroHead.quaternion, v3a);
-      R3.heroHead.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(upV, R3.heroYaw === undefined ? Math.PI : R3.heroYaw));
+      R3.heroHead.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(upV, R3.heroYaw === undefined ? -Math.PI / 2 : R3.heroYaw));
       R3.heroHead.visible = true;
       heroPlaced = true;
     }
