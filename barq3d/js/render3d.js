@@ -340,7 +340,7 @@ function rigGeometries(THREE) {
   // torso: tapered, elliptical (wider than deep), rounded shoulders on top
   const torso = mergeGeos(THREE, [
     { geo: cyl(0.150, 0.122, 0.50, 12), m: M(0, 0.25, 0, 1.28, 1, 0.80) },
-    { geo: new THREE.SphereGeometry(0.150, 12, 8), m: M(0, 0.47, 0, 1.30, 0.62, 0.86) }
+    { geo: new THREE.SphereGeometry(0.145, 12, 8), m: M(0, 0.455, 0, 1.16, 0.58, 0.84) }
   ]);
   // pelvis: shorts block, slightly tapered
   const pelvis = mergeGeos(THREE, [{ geo: cyl(0.128, 0.140, 0.26, 10), m: M(0, 0.0, 0, 1.15, 1, 0.86) }]);
@@ -349,7 +349,8 @@ function rigGeometries(THREE) {
     { geo: cyl(0.052, 0.045, 0.29, 8), m: M(0, -0.145, 0) },
     { geo: new THREE.SphereGeometry(0.058, 8, 6), m: M(0, -0.01, 0, 1, 0.9, 1) }
   ]);
-  const farm = mergeGeos(THREE, [{ geo: cyl(0.043, 0.036, 0.27, 8), m: M(0, -0.135, 0) }]);
+  const farm = mergeGeos(THREE, [{ geo: cyl(0.043, 0.036, 0.27, 8), m: M(0, -0.135, 0) },
+    { geo: new THREE.SphereGeometry(0.046, 8, 6), m: M(0, -0.275, 0.005, 1, 1.15, 1) }]);
   const thigh = mergeGeos(THREE, [{ geo: cyl(0.075, 0.058, 0.44, 9), m: M(0, -0.22, 0) }]);
   const shin = mergeGeos(THREE, [{ geo: cyl(0.056, 0.038, 0.40, 9), m: M(0, -0.20, 0) }]);
   const foot = mergeGeos(THREE, [
@@ -357,9 +358,9 @@ function rigGeometries(THREE) {
     { geo: box(0.10, 0.05, 0.10), m: M(0, 0.0, -0.03) }
   ]);
   const neck = mergeGeos(THREE, [{ geo: cyl(0.048, 0.052, 0.09, 8), m: M(0, 0.04, 0) }]);
-  const head = new THREE.SphereGeometry(0.101, 14, 10);
-  head.scale(0.92, 1.06, 1.0);
-  const hair = new THREE.SphereGeometry(0.104, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.52);
+  const head = new THREE.SphereGeometry(0.114, 14, 10);
+  head.scale(0.94, 1.04, 1.0);
+  const hair = new THREE.SphereGeometry(0.117, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.52);
   hair.scale(0.95, 1.05, 1.02);
   const collar = new THREE.TorusGeometry(0.072, 0.014, 6, 12);
   collar.rotateX(Math.PI / 2);
@@ -382,8 +383,8 @@ function makeRigTree(THREE) {
   const root = o();
   const pelvis = o(); pelvis.position.y = 0.98; root.add(pelvis);
   const torso = o(); torso.position.y = 0.10; pelvis.add(torso);
-  const neck = o(); neck.position.y = 0.50; torso.add(neck);
-  const head = o(); head.position.y = 0.11; neck.add(head);
+  const neck = o(); neck.position.y = 0.475; torso.add(neck);
+  const head = o(); head.position.y = 0.105; neck.add(head);
   const hair = o(); hair.position.y = 0.008; head.add(hair);
   const collar = o(); collar.position.y = 0.49; torso.add(collar);
   const shL = o(); shL.position.set(0.172, 0.44, 0); torso.add(shL);
@@ -696,8 +697,8 @@ function poseRig(rig, p, dt, now) {
   const asw = Math.sin(ph + Math.PI) * 0.6 * runW;
   rig.uarmL.rotation.x = asw - 0.1;
   rig.uarmR.rotation.x = -asw - 0.1 - 0.3 * kickW;
-  rig.uarmL.rotation.z = -0.18 - 2.1 * celebW;
-  rig.uarmR.rotation.z = 0.18 + 2.1 * celebW;
+  rig.uarmL.rotation.z = -0.10 - 2.1 * celebW;
+  rig.uarmR.rotation.z = 0.10 + 2.1 * celebW;
   rig.farmL.rotation.x = -0.45 - 0.5 * runW;
   rig.farmR.rotation.x = -0.45 - 0.5 * runW - 0.2 * kickW;
 
