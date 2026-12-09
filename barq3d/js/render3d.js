@@ -6,7 +6,7 @@
 const R3 = {
   touch: false, vw: 800, vh: 450, dpr: 1, ready: false,
   renderer: null, scene: null, cam: null,
-  cx: 0, cz: 0, viewH: 26, stress: false,
+  cx: 0, cz: 0, viewH: 26, stress: false, view: 'top', pcam: null,
   perf: { fps: 0, ms: 0, low: 0, calls: 0, tris: 0 },
   _t: [], _last: 0, _hudT: 0, _hud: null, _perfEl: null, _kits: null, _kitKey: ''
 };
@@ -156,6 +156,7 @@ function initGL() {
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
   cam.up.set(0, 0, -1);
   R3.cam = cam;
+  R3.pcam = new THREE.PerspectiveCamera(46, 2, 0.5, 420);
 
   scene.add(new THREE.HemisphereLight(0xffffff, 0x3d4d36, 1.9));
   const sun = new THREE.DirectionalLight(0xfff3d8, 2.1);
@@ -265,7 +266,7 @@ function initGL() {
 
   R3.ready = true;
   buildHud();
-  addEventListener('keydown', e => { if (e.code === 'KeyT') toggleStress(); });
+  addEventListener('keydown', e => { if (e.code === 'KeyT') toggleStress(); if (e.code === 'KeyC') toggleView(); });
   resize();
   R3.cx = 0; R3.cz = 0;
 }
@@ -282,12 +283,21 @@ function buildHud() {
   p.textContent = 'FPS --';
   document.body.appendChild(p);
   R3._perfEl = p;
+  const host = document.getElementById('hudBtns');
   const sb = document.createElement('button');
   sb.id = 'btnStress'; sb.className = 'icon'; sb.title = 'اختبار ضغط';
   sb.textContent = '⚡';
   sb.addEventListener('click', toggleStress);
-  const host = document.getElementById('hudBtns');
-  if (host) host.insertBefore(sb, host.firstChild);
+  const cb = document.createElement('button');
+  cb.id = 'btnCam'; cb.className = 'icon'; cb.title = 'الكاميرا';
+  cb.textContent = '📷';
+  cb.addEventListener('click', toggleView);
+  if (host) { host.insertBefore(sb, host.firstChild); host.insertBefore(cb, host.firstChild); }
+}
+
+function toggleView() {
+  if (!R3.ready) return;
+  R3.view = R3.view === 'top' ? 'broadcast' : 'top';
 }
 
 function toggleStress() {
@@ -414,6 +424,7 @@ function applyCam() {
   const c = R3.cam;
   c.left = -vw / 2; c.right = vw / 2; c.top = vh / 2; c.bottom = -vh / 2;
   c.updateProjectionMatrix();
+  if (R3.pcam) { R3.pcam.aspect = aspect; R3.pcam.updateProjectionMatrix(); }
 }
 
 function resize() {
@@ -432,6 +443,18 @@ function updateCamera(dt) {
   if (!R3.cam) return;
   const b = G.ball || { x: P.L / 2, y: P.MID };
   const k = Math.min(1, (dt || 0.016) * 5.5);
+  if (R3.view === 'broadcast') {
+    // broadcast: camera above the near touchline, pans with the ball and keeps
+    // the goal or the centre circle in frame (Sensible Soccer framing rule)
+    const kx = Math.min(1, (dt || 0.016) * 3.6);
+    R3.cx += (WX(b.x) - R3.cx) * kx;
+    const maxX = (P.L * SC) / 2 + 2;
+    R3.cx = Math.max(-maxX, Math.min(maxX, R3.cx));
+    R3.cz += (WZ(b.y) * 0.28 - R3.cz) * Math.min(1, (dt || 0.016) * 3);
+    R3.pcam.position.set(R3.cx, 21, 36);
+    R3.pcam.lookAt(R3.cx, 0, R3.cz - 3);
+    return;
+  }
   R3.cx += (WX(b.x) - R3.cx) * k;
   R3.cz += (WZ(b.y) - R3.cz) * k;
   const aspect = R3.vw / Math.max(1, R3.vh);
@@ -455,7 +478,7 @@ function computePerf() {
   R3.perf.fps = Math.round(1000 / ms);
   R3.perf.low = Math.round(1000 / Math.max(1, worst));
   if (R3._perfEl) {
-    R3._perfEl.textContent = 'FPS ' + R3.perf.fps + ' · ' + R3.perf.ms + 'ms · أدنى ' + R3.perf.low +
+    R3._perfEl.textContent = 'FPS ' + R3.perf.fps + ' · ' + R3.perf.ms + 'ms · min ' + R3.perf.low +
       ' · ' + R3.perf.calls + ' draw · ' + Math.round(R3.perf.tris / 100) / 10 + 'k tris · dpr ' + R3.dpr.toFixed(2) + (R3.stress ? ' · ضغط' : '');
   }
 }
@@ -469,7 +492,7 @@ function render() {
   syncBall(dt);
   syncMarkers();
   syncHud(now);
-  R3.renderer.render(R3.scene, R3.cam);
+  R3.renderer.render(R3.scene, R3.view === 'broadcast' ? R3.pcam : R3.cam);
   const inf = R3.renderer.info.render;
   R3.perf.calls = inf.calls;
   R3.perf.tris = inf.triangles;
