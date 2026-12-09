@@ -200,8 +200,8 @@ window.addEventListener('DOMContentLoaded', () => {
   setupTouch(); checkRotate();
   requestAnimationFrame(loop);
 });
-function audioLeave() { SFX.hold(true); }
-function audioBack() { if (!document.hidden && !(G && G.paused)) SFX.hold(false); }
+function audioLeave() { UI.away = true; SFX.hold(true); }
+function audioBack() { UI.away = false; if (!document.hidden && !(G && G.paused)) SFX.hold(false); }
 document.addEventListener('visibilitychange', () => { document.hidden ? audioLeave() : audioBack(); });
 addEventListener('pagehide', audioLeave); addEventListener('pageshow', audioBack); addEventListener('blur', () => { if (document.hidden) audioLeave(); });
 function isPortrait() { return innerHeight > innerWidth && innerWidth < 900; }
@@ -214,9 +214,9 @@ function loop(ts) {
     const portrait = isPortrait();
     if (!portrait) for (let i = 0; i < (UI.speed || 1); i++) { const n = Math.ceil(dt / (1 / 100)), h = dt / n; for (let j = 0; j < n; j++) stepMatch(h); } // fixed small substeps: no tunnelling at 20fps, smooth on 60/90Hz
     updateCamera(dt); render(); updateTouchLabels();
-    SFX.setActive(!G.paused && !UI.endShown && G.phase !== 'menu'); SFX.hold(document.hidden || G.paused);
+    SFX.setActive(!G.paused && !UI.endShown && G.phase !== 'menu'); SFX.hold(UI.away || document.hidden || G.paused);
     if (G.phase === 'full' && G.phaseT > 3.2 && !UI.endShown) showEnd();
-  } else { SFX.setActive(false); SFX.hold(document.hidden); }
+  } else { SFX.setActive(false); SFX.hold(UI.away || document.hidden); }
   requestAnimationFrame(loop);
 }
 // handy for automated checks
