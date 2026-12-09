@@ -150,7 +150,7 @@ function initGL() {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0b1020);
-  scene.fog = new THREE.Fog(0x0b1020, 95, 210);
+  scene.fog = new THREE.Fog(0x0b1020, 130, 340);
   R3.scene = scene;
 
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
@@ -167,7 +167,7 @@ function initGL() {
   scene.add(fill);
 
   const surround = new THREE.Mesh(
-    new THREE.PlaneGeometry(260, 180).rotateX(-Math.PI / 2),
+    new THREE.PlaneGeometry(700, 500).rotateX(-Math.PI / 2),
     new THREE.MeshLambertMaterial({ color: 0x1b3a22 })
   );
   surround.position.y = -0.04;
@@ -451,8 +451,8 @@ function updateCamera(dt) {
     const maxX = (P.L * SC) / 2 + 2;
     R3.cx = Math.max(-maxX, Math.min(maxX, R3.cx));
     R3.cz += (WZ(b.y) * 0.28 - R3.cz) * Math.min(1, (dt || 0.016) * 3);
-    R3.pcam.position.set(R3.cx, 21, 36);
-    R3.pcam.lookAt(R3.cx, 0, R3.cz - 3);
+    R3.pcam.position.set(R3.cx, 24, 34);
+    R3.pcam.lookAt(R3.cx, 0, R3.cz - 6);
     return;
   }
   R3.cx += (WX(b.x) - R3.cx) * k;
@@ -479,7 +479,7 @@ function computePerf() {
   R3.perf.low = Math.round(1000 / Math.max(1, worst));
   if (R3._perfEl) {
     R3._perfEl.textContent = 'FPS ' + R3.perf.fps + ' · ' + R3.perf.ms + 'ms · min ' + R3.perf.low +
-      ' · ' + R3.perf.calls + ' draw · ' + Math.round(R3.perf.tris / 100) / 10 + 'k tris · dpr ' + R3.dpr.toFixed(2) + (R3.stress ? ' · ضغط' : '');
+      ' · ' + R3.perf.calls + 'dc · ' + (Math.round(R3.perf.tris / 100) / 10) + 'kt · x' + R3.dpr.toFixed(2) + (R3.stress ? ' · STRESS' : '');
   }
 }
 
