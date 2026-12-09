@@ -208,7 +208,7 @@ function loop(ts) {
   const dt = Math.min(0.05, (ts - last) / 1000 || 0.016); last = ts;
   if (UI.playing && G.ball) {
     const portrait = isPortrait();
-    if (!portrait) for (let i = 0; i < (UI.speed || 1); i++) stepMatch(dt);
+    if (!portrait) for (let i = 0; i < (UI.speed || 1); i++) { const n = Math.ceil(dt / (1 / 100)), h = dt / n; for (let j = 0; j < n; j++) stepMatch(h); } // fixed small substeps: no tunnelling at 20fps, smooth on 60/90Hz
     updateCamera(dt); render(); updateTouchLabels();
     if (G.phase === 'full' && G.phaseT > 3.2 && !UI.endShown) showEnd();
   }

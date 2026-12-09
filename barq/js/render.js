@@ -14,7 +14,8 @@ function baseScale() { return Math.max(0.35, Math.min(R.vw / 740, R.vh / (480 * 
 
 function updateCamera(dt) {
   const b = G.ball, c = G.cam;
-  let tx = b.x + b.vx * 0.25, ty = b.y + b.vy * 0.15, zoomT = 1;
+  const lead = v => clamp(v, -110, 110);
+  let tx = b.x + lead(b.vx * 0.25), ty = b.y + lead(b.vy * 0.15), zoomT = 1;
   if (G.phase === 'goal' && G.goalInfo) {
     const gi = G.goalInfo;
     if (gi.stage >= 1 && gi.scorer && !gi.own) { tx = gi.scorer.x; ty = gi.scorer.y; zoomT = 1.35; }
@@ -25,8 +26,9 @@ function updateCamera(dt) {
   const hw = R.vw / (2 * s), hh = R.vh / (2 * s * R.TY);
   const minX = -P.margin * 0.6 + hw, maxX = P.L + P.margin * 0.6 - hw, minY = -P.margin * 0.5 + hh, maxY = P.W + P.margin * 0.5 - hh;
   tx = minX > maxX ? P.L / 2 : clamp(tx, minX, maxX); ty = minY > maxY ? P.MID : clamp(ty, minY, maxY);
-  const k = Math.min(1, dt * 5);
-  c.x += (tx - c.x) * k; c.y += (ty - c.y) * k;
+  // dead zone (ignore small target wobble) + smoothing + speed cap, so the camera never snaps on possession changes
+  let ex = tx - c.x, ey = ty - c.y; const dz = 28, ed = hyp(ex, ey);
+  if (ed > dz) { const k = Math.min(1, dt * 3.6), mv = Math.min((ed - dz) * k, 1000 * dt); c.x += ex / ed * mv; c.y += ey / ed * mv; }
 }
 
 function sx(x) { return (x - G.cam.x) * G.cam.s + R.vw / 2; }
