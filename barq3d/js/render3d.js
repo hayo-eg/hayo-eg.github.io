@@ -1,13 +1,16 @@
-/* BARQ FC 3D - stage 1 renderer: orthographic 2.5D on three.js.
+/* BARQ FC 3D - three.js renderer.
    Reads the shared simulation state G (js/game.js + js/ai.js). Replaces js/render.js.
-   World scale: 1 sim unit = 1/17.14 m, so the 1800 x 1100 pitch becomes 105 x 64.2 m. */
+   World scale: 1 sim unit = 1/17.14 m, so the 1800 x 1100 pitch becomes 105 x 64.2 m.
+   Players are a code-built rig: 13 rigid parts, instanced across all 22 players
+   (13 draw calls total) and posed per frame from the sim state. */
 'use strict';
 
 const R3 = {
   touch: false, vw: 800, vh: 450, dpr: 1, ready: false,
-  renderer: null, scene: null, cam: null,
-  cx: 0, cz: 0, viewH: 26, stress: false, view: 'top', pcam: null,
+  renderer: null, scene: null, cam: null, pcam: null,
+  cx: 0, cz: 0, viewH: 26, stress: false, view: 'top',
   perf: { fps: 0, ms: 0, low: 0, calls: 0, tris: 0 },
+  kicks: null,
   _t: [], _last: 0, _hudT: 0, _hud: null, _perfEl: null, _kits: null, _kitKey: ''
 };
 
@@ -16,9 +19,9 @@ const WX = x => (x - P.L / 2) * SC;
 const WZ = y => (y - P.MID) * SC;
 const WY = z => z * SC;
 
-let d3 = null, bodyIM = null, headIM = null, faceIM = null, shadowIM = null;
-let ballMesh = null, ballShadow = null, ringIM = null, crowdIM = null, ballQ = null;
-let v3a = null, v3b = null;
+let d3 = null, faceIM = null, shadowIM = null, ringIM = null, crowdIM = null;
+let ballMesh = null, ballShadow = null, ballQ = null, v3a = null, v3b = null, upV = null;
+let rigIM = null, rigs = null;
 
 function mk2d(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 
@@ -126,6 +129,58 @@ function crowdTexture(THREE) {
   return t;
 }
 
+/* ---------------- rig: 13 rigid parts, one InstancedMesh each ---------------- */
+const RIG_N = 24;
+const SKIN = [0xe0ac69, 0xc68642, 0x8d5524, 0xf1c27d, 0xa9714b, 0xd9a06a];
+
+function rigGeometries(THREE) {
+  const box = (w, h, d, dy, dz) => {
+    const g = new THREE.BoxGeometry(w, h, d);
+    if (dy || dz) g.translate(0, dy || 0, dz || 0);
+    return g;
+  };
+  return {
+    pelvis: box(0.34, 0.26, 0.22, 0, 0),
+    torso: box(0.36, 0.52, 0.22, 0.26, 0),
+    head: new THREE.SphereGeometry(0.115, 8, 6),
+    uarmL: box(0.10, 0.30, 0.10, -0.15, 0),
+    farmL: box(0.09, 0.28, 0.09, -0.14, 0),
+    uarmR: box(0.10, 0.30, 0.10, -0.15, 0),
+    farmR: box(0.09, 0.28, 0.09, -0.14, 0),
+    thighL: box(0.15, 0.44, 0.15, -0.22, 0),
+    shinL: box(0.13, 0.40, 0.13, -0.20, 0),
+    footL: box(0.13, 0.09, 0.26, -0.015, 0.07),
+    thighR: box(0.15, 0.44, 0.15, -0.22, 0),
+    shinR: box(0.13, 0.40, 0.13, -0.20, 0),
+    footR: box(0.13, 0.09, 0.26, -0.015, 0.07)
+  };
+}
+const RIG_PARTS = ['pelvis', 'torso', 'head', 'uarmL', 'farmL', 'uarmR', 'farmR',
+  'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
+
+function makeRigTree(THREE) {
+  const o = () => new THREE.Object3D();
+  const root = o();
+  const pelvis = o(); pelvis.position.y = 0.98; root.add(pelvis);
+  const torso = o(); torso.position.y = 0.10; pelvis.add(torso);
+  const head = o(); head.position.y = 0.58; torso.add(head);
+  const shL = o(); shL.position.set(0.21, 0.46, 0); torso.add(shL);
+  const elL = o(); elL.position.y = -0.30; shL.add(elL);
+  const shR = o(); shR.position.set(-0.21, 0.46, 0); torso.add(shR);
+  const elR = o(); elR.position.y = -0.30; shR.add(elR);
+  const hipL = o(); hipL.position.set(0.105, -0.08, 0); pelvis.add(hipL);
+  const knL = o(); knL.position.y = -0.44; hipL.add(knL);
+  const anL = o(); anL.position.y = -0.40; knL.add(anL);
+  const hipR = o(); hipR.position.set(-0.105, -0.08, 0); pelvis.add(hipR);
+  const knR = o(); knR.position.y = -0.44; hipR.add(knR);
+  const anR = o(); anR.position.y = -0.40; knR.add(anR);
+  return {
+    root: root, pelvis: pelvis, torso: torso, head: head,
+    uarmL: shL, farmL: elL, uarmR: shR, farmR: elR,
+    thighL: hipL, shinL: knL, footL: anL, thighR: hipR, shinR: knR, footR: anR
+  };
+}
+
 /* ---------------- scene build ---------------- */
 function initGL() {
   if (R3.ready) return;
@@ -141,12 +196,13 @@ function initGL() {
     renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: false, alpha: false, powerPreference: 'high-performance' });
   } catch (e) {
     const d = document.createElement('div'); d.id = 'glfail';
-    d.textContent = 'المتصفح مش شغال WebGL2.'; document.body.appendChild(d); return;
+    d.textContent = 'متصفحك مش شغال WebGL2.'; document.body.appendChild(d); return;
   }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = false;
   R3.renderer = renderer;
+  R3.kicks = new Map();
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0b1020);
@@ -212,22 +268,37 @@ function initGL() {
   }
 
   d3 = new THREE.Object3D();
-  v3a = new THREE.Vector3(); v3b = new THREE.Vector3();
-  const N = 24;
-  bodyIM = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.33, 0.95, 3, 8), new THREE.MeshLambertMaterial({}), N);
-  headIM = new THREE.InstancedMesh(new THREE.SphereGeometry(0.155, 8, 6), new THREE.MeshLambertMaterial({ color: 0xd9a06a }), N);
-  const coneGeo = new THREE.ConeGeometry(0.14, 0.36, 6).rotateX(Math.PI / 2);
-  faceIM = new THREE.InstancedMesh(coneGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 }), N);
-  shadowIM = new THREE.InstancedMesh(
-    new THREE.CircleGeometry(0.62, 12).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ map: shadowTexture(THREE), transparent: true, depthWrite: false, opacity: 0.85 }),
-    N);
-  for (const im of [bodyIM, headIM, faceIM, shadowIM]) {
+  v3a = new THREE.Vector3(); v3b = new THREE.Vector3(); upV = new THREE.Vector3(0, 1, 0);
+
+  // ---- players: one instanced mesh per body part ----
+  const geos = rigGeometries(THREE);
+  rigIM = {};
+  for (const name of RIG_PARTS) {
+    const im = new THREE.InstancedMesh(geos[name], new THREE.MeshLambertMaterial({}), RIG_N);
     im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     im.frustumCulled = false;
+    im.count = 0;
     scene.add(im);
+    rigIM[name] = im;
   }
-  for (let i = 0; i < N; i++) { bodyIM.setColorAt(i, new THREE.Color(0xffffff)); }
+  rigs = [];
+  for (let i = 0; i < RIG_N; i++) rigs.push(makeRigTree(THREE));
+
+  const coneGeo = new THREE.ConeGeometry(0.13, 0.34, 6).rotateX(Math.PI / 2);
+  faceIM = new THREE.InstancedMesh(coneGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 }), RIG_N);
+  faceIM.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  faceIM.frustumCulled = false;
+  faceIM.count = 0;
+  scene.add(faceIM);
+
+  shadowIM = new THREE.InstancedMesh(
+    new THREE.CircleGeometry(0.42, 10).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map: shadowTexture(THREE), transparent: true, depthWrite: false, opacity: 0.8 }),
+    RIG_N);
+  shadowIM.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  shadowIM.frustumCulled = false;
+  shadowIM.count = 0;
+  scene.add(shadowIM);
 
   ballQ = new THREE.Quaternion();
   ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 9), new THREE.MeshLambertMaterial({ map: ballTexture(THREE) }));
@@ -264,11 +335,26 @@ function initGL() {
   crowdIM.frustumCulled = false;
   scene.add(crowdIM);
 
+  hookKicks();
   R3.ready = true;
   buildHud();
-  addEventListener('keydown', e => { if (e.code === 'KeyT') toggleStress(); if (e.code === 'KeyC') toggleView(); });
+  addEventListener('keydown', e => {
+    if (e.code === 'KeyT') toggleStress();
+    if (e.code === 'KeyC') toggleView();
+  });
   resize();
   R3.cx = 0; R3.cz = 0;
+}
+
+function hookKicks() {
+  const orig = window.kickBall;
+  if (typeof orig !== 'function' || orig.__barqHooked) return;
+  const wrapped = function (p) {
+    if (p && R3.kicks) R3.kicks.set(p, performance.now());
+    return orig.apply(this, arguments);
+  };
+  wrapped.__barqHooked = true;
+  window.kickBall = wrapped;
 }
 
 /* ---------------- HUD ---------------- */
@@ -330,52 +416,123 @@ function kitColors(THREE) {
   const key = G.teams[0].kit + G.teams[1].kit;
   if (key === R3._kitKey) return R3._kits;
   R3._kitKey = key;
-  R3._kits = [
-    new THREE.Color(G.teams[0].kit), new THREE.Color(G.teams[1].kit),
-    new THREE.Color(0xf59e0b), new THREE.Color(0x22d3ee)
-  ];
+  R3._kits = {
+    kit: [new THREE.Color(G.teams[0].kit), new THREE.Color(G.teams[1].kit)],
+    gk: [new THREE.Color(0xf59e0b), new THREE.Color(0x22d3ee)],
+    shorts: [new THREE.Color(G.teams[0].kit2), new THREE.Color(G.teams[1].kit2)],
+    sock: [new THREE.Color(G.teams[0].kit2), new THREE.Color(G.teams[1].kit2)]
+  };
   return R3._kits;
 }
 
-function syncPlayers() {
+function partColor(THREE, name, p, kits) {
+  const t = p.team;
+  if (name === 'head' || name === 'farmL' || name === 'farmR') return R3._skins[p.idx % R3._skins.length];
+  if (name === 'pelvis' || name === 'thighL' || name === 'thighR') return kits.shorts[t];
+  if (name === 'shinL' || name === 'shinR') return kits.sock[t];
+  if (name === 'footL' || name === 'footR') return R3._boot;
+  return p.isGK ? kits.gk[t] : kits.kit[t];
+}
+
+function poseRig(rig, p, dt, now) {
+  const spd = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
+  const runW = Math.min(1, spd / 165);
+  p._ph = (p._ph || 0) + dt * (4.5 + spd * 0.055) * (0.35 + 0.65 * runW);
+  const ph = p._ph;
+  const kt = R3.kicks.get(p);
+  const since = kt ? (now - kt) / 1000 : 9;
+  const kickW = since < 0.34 ? Math.sin((1 - since / 0.34) * Math.PI) : 0;
+  const tackleW = Math.min(1, Math.max(0, p.tackleT) / 0.4);
+  const diveW = Math.min(1, Math.max(0, p.diveT) / 0.35);
+  const celebW = p.celeb ? Math.min(1, p.celeb) : 0;
+  const idleW = Math.max(0, 1 - runW);
+
+  // legs
+  const sw = Math.sin(ph) * 0.85 * runW;
+  rig.thighL.rotation.x = -sw - 0.02 + (-0.85 * kickW * 0) + (-0.7 * tackleW) + (0.9 * diveW);
+  rig.thighR.rotation.x = sw - 0.02 - 1.15 * kickW - 0.7 * tackleW - 0.5 * diveW;
+  rig.shinL.rotation.x = (0.12 + Math.max(0, Math.sin(ph + 1.1)) * 1.05) * runW + 0.06 * idleW + 0.5 * tackleW;
+  rig.shinR.rotation.x = (0.12 + Math.max(0, Math.sin(ph + 1.1 + Math.PI)) * 1.05) * runW + 0.06 * idleW + 0.25 * kickW + 0.5 * tackleW;
+  rig.footL.rotation.x = -0.15 * runW;
+  rig.footR.rotation.x = -0.15 * runW - 0.35 * kickW;
+
+  // arms (opposite to legs)
+  const asw = Math.sin(ph + Math.PI) * 0.6 * runW;
+  rig.uarmL.rotation.x = asw - 0.1;
+  rig.uarmR.rotation.x = -asw - 0.1 - 0.3 * kickW;
+  rig.uarmL.rotation.z = -0.12 - 2.1 * celebW;
+  rig.uarmR.rotation.z = 0.12 + 2.1 * celebW;
+  rig.farmL.rotation.x = -0.45 - 0.5 * runW;
+  rig.farmR.rotation.x = -0.45 - 0.5 * runW - 0.2 * kickW;
+
+  // torso / head
+  rig.torso.rotation.x = -0.10 - 0.16 * runW - 0.45 * tackleW + 0.35 * diveW;
+  rig.torso.rotation.y = 0.28 * kickW;
+  rig.head.rotation.x = 0.12 + 0.16 * runW + 0.35 * tackleW - 0.2 * diveW;
+
+  // root
+  const yaw = Math.atan2(Math.cos(p.face), Math.sin(p.face));
+  rig.root.position.set(WX(p.x), Math.abs(Math.sin(ph)) * 0.035 * runW - 0.16 * tackleW, WZ(p.y));
+  rig.root.rotation.set(0, 0, 0, 'YXZ');
+  rig.root.quaternion.setFromAxisAngle(upV, yaw);
+  if (diveW > 0) {
+    const dx = (p.diveX || p.x) - p.x, dy = (p.diveY || p.y) - p.y;
+    const l = Math.sqrt(dx * dx + dy * dy) || 1;
+    v3a.set(dy / l, 0, -dx / l);
+    const q = new window.THREE.Quaternion().setFromAxisAngle(v3a, diveW * 1.15);
+    rig.root.quaternion.premultiply(q);
+  }
+  rig.root.updateMatrixWorld(true);
+}
+
+function syncPlayers(dt, now) {
   const THREE = window.THREE;
   const kits = kitColors(THREE);
-  const n = G.players.length;
-  if (bodyIM.count !== n) { bodyIM.count = n; headIM.count = n; faceIM.count = n; shadowIM.count = n; }
+  if (!R3._skins) {
+    R3._skins = SKIN.map(c => new THREE.Color(c));
+    R3._boot = new THREE.Color(0x111827);
+  }
+  const n = Math.min(RIG_N, G.players.length);
+  for (const name of RIG_PARTS) if (rigIM[name].count !== n) rigIM[name].count = n;
+  if (faceIM.count !== n) faceIM.count = n;
+  if (shadowIM.count !== n) shadowIM.count = n;
+
   for (let i = 0; i < n; i++) {
     const p = G.players[i];
-    const px = WX(p.x), pz = WZ(p.y);
-    const spd = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
-    const bob = spd > 60 ? Math.sin((p.anim || 0) * 1.7) * 0.025 : 0;
+    const rig = rigs[i];
+    if (p.red) {
+      rig.root.position.set(WX(p.x), -50, WZ(p.y));
+      rig.root.quaternion.setFromAxisAngle(upV, 0);
+      rig.root.updateMatrixWorld(true);
+    } else {
+      poseRig(rig, p, dt, now);
+    }
+    for (const name of RIG_PARTS) {
+      const im = rigIM[name];
+      im.setMatrixAt(i, rig[name].matrixWorld);
+      im.setColorAt(i, partColor(THREE, name, p, kits));
+    }
+    // facing arrow (top-down readability)
     const yaw = Math.atan2(Math.cos(p.face), Math.sin(p.face));
-    const dive = p.diveT > 0 ? -1.15 * Math.min(1, p.diveT * 1.6) : 0;
-    const hidden = p.red;
-    d3.position.set(px, 0.805 + bob, pz);
-    d3.rotation.set(dive, yaw, 0, 'YXZ');
-    d3.scale.set(hidden ? 0.001 : 1, hidden ? 0.001 : 1, hidden ? 0.001 : 1);
-    d3.updateMatrix();
-    bodyIM.setMatrixAt(i, d3.matrix);
-    const col = p.isGK ? kits[2 + p.team] : kits[p.team];
-    bodyIM.setColorAt(i, col);
-    v3a.set(0, 0.92, 0).applyEuler(d3.rotation);
-    d3.position.set(px + v3a.x, 0.805 + bob + v3a.y, pz + v3a.z);
+    d3.position.set(WX(p.x) + Math.cos(p.face) * 0.5, 0.03, WZ(p.y) + Math.sin(p.face) * 0.5);
+    d3.rotation.set(0, yaw, 0, 'YXZ');
     d3.scale.set(1, 1, 1);
     d3.updateMatrix();
-    headIM.setMatrixAt(i, d3.matrix);
-    d3.position.set(px + Math.cos(p.face) * 0.55, 0.05, pz + Math.sin(p.face) * 0.55);
-    d3.rotation.set(0, yaw, 0, 'YXZ');
-    d3.updateMatrix();
     faceIM.setMatrixAt(i, d3.matrix);
-    d3.position.set(px, 0.012, pz);
+    // blob shadow
+    d3.position.set(WX(p.x), 0.012, WZ(p.y));
     d3.rotation.set(0, 0, 0);
     d3.updateMatrix();
     shadowIM.setMatrixAt(i, d3.matrix);
   }
-  bodyIM.instanceMatrix.needsUpdate = true;
-  headIM.instanceMatrix.needsUpdate = true;
+  for (const name of RIG_PARTS) {
+    const im = rigIM[name];
+    im.instanceMatrix.needsUpdate = true;
+    if (im.instanceColor) im.instanceColor.needsUpdate = true;
+  }
   faceIM.instanceMatrix.needsUpdate = true;
+  faceIM.visible = R3.view === 'top';
   shadowIM.instanceMatrix.needsUpdate = true;
-  if (bodyIM.instanceColor) bodyIM.instanceColor.needsUpdate = true;
 }
 
 function syncBall(dt) {
@@ -488,7 +645,7 @@ function render() {
   const now = performance.now();
   const dt = R3._last ? Math.min(0.05, (now - R3._last) / 1000) : 0.016;
   R3._last = now;
-  syncPlayers();
+  syncPlayers(dt, now);
   syncBall(dt);
   syncMarkers();
   syncHud(now);
