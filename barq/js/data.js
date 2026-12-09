@@ -40,7 +40,7 @@ const NAMES = ['كريم', 'ياسر', 'طارق', 'هاني', 'سامي', 'ول
 const SHIRT = [1, 3, 4, 5, 2, 8, 6, 10, 7, 9, 11, 14, 15, 16, 17, 18];
 
 const DIFFS = {
-  easy:      { name: 'سهل',    react: 0.55, aim: 1.6, pass: 0.75, spd: 0.90, tackle: 0.35, gk: 0.55, dash: 0.1 },
+  easy:      { name: 'سهل',    react: 0.6, aim: 1.7, pass: 0.72, spd: 0.88, tackle: 0.3, gk: 0.55, dash: 0.08 },
   medium:    { name: 'متوسط',  react: 0.38, aim: 1.15, pass: 0.88, spd: 0.96, tackle: 0.55, gk: 0.75, dash: 0.25 },
   hard:      { name: 'صعب',    react: 0.24, aim: 0.8, pass: 0.95, spd: 1.01, tackle: 0.75, gk: 0.9, dash: 0.4 },
   legendary: { name: 'أسطوري', react: 0.14, aim: 0.55, pass: 1.0, spd: 1.06, tackle: 0.9, gk: 1.05, dash: 0.55 }

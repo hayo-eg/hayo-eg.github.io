@@ -45,6 +45,12 @@ function humanIntent(T, p, dt) {
   out.mx = dx; out.my = dy;
   T.charge = T.charge || null;
   if (hasBall) {
+    { // preview who the next pass would go to
+      const kind = T.charge && T.charge.btn !== 'shoot' ? T.charge.btn : 'pass';
+      let ax = dx, ay = dy; if (!ax && !ay) { ax = Math.cos(p.face); ay = Math.sin(p.face); }
+      T.passTgt = (T.charge && T.charge.btn === 'shoot') ? null : pickTarget(p, ax, ay, kind);
+      T.passAim = T.passTgt && kind === 'through' ? passPlan(p, T.passTgt, 'through', T.charge ? clamp(T.charge.t / 0.5, 0, 1) : 0) : null;
+    }
     if (!T.charge) for (const k of BTNS) if (down(k)) { T.charge = { btn: k, t: 0 }; break; }
     if (T.charge) {
       const c = T.charge; c.t += dt;
@@ -61,7 +67,7 @@ function humanIntent(T, p, dt) {
     if (down('dodge') && p.dodgeCd <= 0 && !p.frozen) dodge(p, dx, dy);
     out.dash = raw.dash && (dx || dy) && p.stamina > 2;
   } else {
-    T.charge = null;
+    T.charge = null; T.passTgt = null; T.passAim = null;
     const oppOwner = b.owner && b.owner.team !== p.team ? b.owner : null;
     p.pressing = false;
     if (raw.pass && !p.frozen) { // press the ball carrier (assisted chase)
@@ -86,12 +92,22 @@ function humanIntent(T, p, dt) {
 
 function dodge(p, dx, dy) {
   if (!dx && !dy) { dx = Math.cos(p.face); dy = Math.sin(p.face); }
-  // quick feint: burst sideways relative to the way we face
-  const px = -Math.sin(p.face), py = Math.cos(p.face);
-  const side = (dx * px + dy * py) >= 0 ? 1 : -1;
-  const bx = (dx * 0.5 + px * side * 0.9), by = (dy * 0.5 + py * side * 0.9);
+  const fx = Math.cos(p.face), fy = Math.sin(p.face);
+  const px = -fy, py = fx;
+  let side = (dx * px + dy * py) >= 0 ? 1 : -1;
+  // find the nearest opponent ahead and sidestep away from him
+  let near = null, nd = 1e9;
+  for (const o of G.players) if (o.team !== p.team && !o.red) { const d = hyp(o.x - p.x, o.y - p.y); if (d < nd && d < 130) { nd = d; near = o; } }
+  if (near) { side = ((near.x - p.x) * px + (near.y - p.y) * py) > 0 ? -1 : 1; }
+  const bx = dx * 0.45 + px * side * 0.9, by = dy * 0.45 + py * side * 0.9;
   const n = normv(bx, by);
-  p.vx = n[0] * 330; p.vy = n[1] * 330; p.dodgeT = 0.28; p.dodgeCd = 0.9; p.stamina = Math.max(0, p.stamina - 4);
+  p.vx = n[0] * 470; p.vy = n[1] * 470; p.dodgeT = 0.36; p.dodgeCd = 0.8; p.stamina = Math.max(0, p.stamina - 4);
+  p.dodgeSide = side; p.ghosts = [];
+  // defenders close by are wrong-footed for a moment (better defenders recover faster)
+  for (const o of G.players) if (o.team !== p.team && !o.red && !o.isGK) {
+    if (hyp(o.x - p.x, o.y - p.y) < 75 && o.tackleT <= 0) o.stunT = Math.max(o.stunT, clamp(0.62 - o.defn / 260 - G.diff.tackle * 0.12, 0.2, 0.55));
+  }
+  SFX.bounce && SFX.bounce(120);
 }
 
 function updateNext(T) {
@@ -297,9 +313,11 @@ function aiIntent(p, dt) {
   const poss = hasPoss(p.team);
   // loose ball: chaser or intended receiver goes for it
   if (!b.owner) {
-    const cx = b.x + b.vx * 0.35, cy = b.y + b.vy * 0.35;
+    let cx = b.x + b.vx * 0.35, cy = b.y + b.vy * 0.35;
+    if (b.target === p && b.aim && b.aim.kind !== 'lob' && hyp(b.x - p.x, b.y - p.y) > 40) { cx = b.aim.x; cy = b.aim.y; }
+    else if (b.target === p && b.aim && b.aim.kind === 'lob') { cx = b.aim.x; cy = b.aim.y; }
     if (b.target === p || (!b.target && info.chaser === p) || (b.target && b.target.team !== p.team && info.chaser === p && hyp(b.x - p.x, b.y - p.y) < 260)) {
-      goTo(cx, cy); out.dash = hyp(cx - p.x, cy - p.y) > 160 && p.stamina > 30 && Math.random() < 0.5 + diff.dash; return out;
+      goTo(cx, cy, b.target === p && hyp(cx - p.x, cy - p.y) < 60); out.dash = hyp(cx - p.x, cy - p.y) > 120 && p.stamina > 25 && (b.target === p || Math.random() < 0.5 + diff.dash); return out;
     }
     if (info.second === p && !b.target && hyp(b.x - p.x, b.y - p.y) < 220) { goTo(cx, cy); return out; }
   }
@@ -326,12 +344,16 @@ function aiIntent(p, dt) {
   if (carrier && info.chaser === p) {
     const lead = 0.18, tx = carrier.x + carrier.vx * lead, ty = carrier.y + carrier.vy * lead;
     // approach goal-side of the carrier
-    goTo(tx, ty); const dist = hyp(carrier.x - p.x, carrier.y - p.y);
-    out.dash = dist > 120 && p.stamina > 30;
-    out.speed = dist < 38 ? 0.85 : 1;
+    const dist = hyp(carrier.x - p.x, carrier.y - p.y);
+    if (dist < 95) { // jockey: stay between carrier and own goal, then step in
+      const gxo = ownGoalX(p.team), cd = hyp(gxo - carrier.x, P.MID - carrier.y) || 1;
+      goTo(tx + (gxo - carrier.x) / cd * 14, ty + (P.MID - carrier.y) / cd * 14);
+    } else goTo(tx, ty);
+    out.dash = dist > 110 && p.stamina > 30;
+    out.speed = dist < 38 ? 0.95 : (dist < 240 ? 1.08 : 1);
     p.pressTackle = (p.pressTackle || 0) - dt;
-    if (dist < 30 && p.tackleT <= 0 && p.stunT <= 0 && p.pressTackle <= 0) {
-      p.pressTackle = rnd(0.5, 1.2) / (0.4 + diff.tackle);
+    if (dist < 40 && p.tackleT <= 0 && p.stunT <= 0 && p.pressTackle <= 0) {
+      p.pressTackle = rnd(0.45, 1.0) / (0.4 + diff.tackle);
       const behind = Math.cos(p.face) * Math.cos(carrier.face) + Math.sin(p.face) * Math.sin(carrier.face);
       const humanSide = T.human != null;
       if (Math.random() < (humanSide ? 0.3 : 0.3 + diff.tackle * 0.4) && (behind < 0.4 || Math.random() < 0.3)) doTackle(p);
@@ -363,7 +385,12 @@ function movePlayer(p, it, dt) {
   const isAI = !(T.human != null && T.ctrl === p);
   let max = BASE_SPEED * (0.82 + p.spd / 100 * 0.3);
   if (isAI) max *= (T.human == null ? G.diff.spd : 0.97);
-  if (b.owner === p) max *= 0.94;
+  if (b.owner === p) {
+    max *= 0.94;
+    if (p.dodgeT <= 0) for (const o of G.players) if (o.team !== p.team && !o.red && !o.isGK && o.stunT <= 0) { const dd = hyp(o.x - p.x, o.y - p.y); if (dd < 42) { max *= 0.88; break; } }
+  }
+  if (p.dodgeT > 0) { (p.ghosts = p.ghosts || []).push({ x: p.x, y: p.y, t: 0.25 }); }
+  if (p.ghosts) { for (const g of p.ghosts) g.t -= dt; p.ghosts = p.ghosts.filter(g => g.t > 0); }
   if (it.speed) max *= it.speed > 1 ? it.speed : it.speed;
   const wantsMove = hyp(mx, my) > 0.05;
   p.dashing = !!it.dash && wantsMove && p.stamina > 1 && !p.frozen;
@@ -441,9 +468,27 @@ function stepMatch(realDt) {
     if (it) movePlayer(p, it, dt);
     if (p.tackleT > 0.05) resolveTackle(p);
   }
+  { // body contact: a defender on the ball can poke it away
+    const o = G.ball.owner;
+    if (o && !o.isGK && G.phase === 'play' && o.dodgeT <= 0) {
+      for (const d of G.players) {
+        if (d.team === o.team || d.red || d.isGK || d.stunT > 0 || d.cool > 0) continue;
+        if (hyp(d.x - G.ball.x, d.y - G.ball.y) > 24 || hyp(d.x - o.x, d.y - o.y) > 30) continue;
+        const dh = G.teams[d.team].human != null;
+        let rate = 0.9 * (0.4 + d.defn / 200) * (dh ? 0.9 : 0.5 + G.diff.tackle * 0.6);
+        if (o.dashing) rate *= 1.35; if (o.stamina < 25) rate *= 1.3;
+        if (Math.random() < rate * dt) {
+          const ang = Math.atan2(G.ball.y - d.y, G.ball.x - d.x) + rnd(-0.5, 0.5);
+          o.stunT = 0.3; o.cool = 0.45; G.ball.owner = null; G.ball.last = d;
+          G.ball.vx = Math.cos(ang) * 150; G.ball.vy = Math.sin(ang) * 150; G.ball.shotBy = null; G.ball.target = null; G.offside = null;
+          SFX.tackle(); say('افتكاك!', '', 'info', 0.6); break;
+        }
+      }
+    }
+  }
   for (const k of [0, 1]) { const inp = G.inputs[k]; if (inp) Object.assign(inp.prev, inp.raw); }
   separate();
-  if (G.phase !== 'halftime' && G.phase !== 'full') { stepBall(dt); stepPickups(); }
+  if (G.phase !== 'halftime' && G.phase !== 'full') { G.ball.px = G.ball.x; G.ball.py = G.ball.y; stepBall(dt); stepPickups(); }
   stepRef(dt);
   // clock and phases
   if (G.phase === 'play') {

@@ -142,12 +142,27 @@ function drawPlayer(ctx, p) {
   // shadow
   ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(sx(p.x), sy(p.y, 0) + 1, 9 * u, 4 * u, 0, 0, 7); ctx.fill();
   const dirx = Math.cos(p.face) >= 0 ? 1 : -1;
+  { // facing indicator on the grass (the only thing that turns)
+    const fx = Math.cos(p.face), fy = Math.sin(p.face) * R.TY, gx0 = sx(p.x), gy0 = sy(p.y, 0);
+    const isC = T.ctrl === p && T.human != null;
+    ctx.fillStyle = isC ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.28)';
+    const L1 = (isC ? 17 : 13) * u, W1 = 4.5 * u, nx = -fy, ny = fx;
+    ctx.beginPath(); ctx.moveTo(gx0 + fx * L1, gy0 + fy * L1); ctx.lineTo(gx0 + fx * 9 * u + nx * W1, gy0 + fy * 9 * u + ny * W1); ctx.lineTo(gx0 + fx * 9 * u - nx * W1, gy0 + fy * 9 * u - ny * W1); ctx.closePath(); ctx.fill();
+  }
   const sp = hyp(p.vx, p.vy), swing = Math.sin(p.run * 6) * Math.min(1, sp / 120);
+  if (p.ghosts && p.ghosts.length) { // dodge afterimages
+    for (const g of p.ghosts) { ctx.globalAlpha = Math.max(0, g.t / 0.25) * 0.35; ctx.fillStyle = kit; ctx.beginPath(); ctx.ellipse(sx(g.x), sy(g.y, 0) - 11 * u, 6 * u, 11 * u, 0, 0, 7); ctx.fill(); }
+    ctx.globalAlpha = 1;
+  }
   ctx.save(); ctx.translate(X, Y);
-  let rot = 0;
-  if (p.tackleT > 0) rot = dirx * 1.2; else if (p.diveT > 0) rot = (G.ball.y > p.y ? 1 : -1) * 1.1;
-  if (rot) { ctx.rotate(rot); ctx.translate(0, -6 * u); }
+  if (p.dodgeT > 0) { ctx.rotate((p.dodgeSide || 1) * 0.22 * Math.min(1, p.dodgeT / 0.2)); }
+  // body always stays upright; tackles and dives only crouch / lean sideways a little
+  let crouch = 1;
+  if (p.tackleT > 0) { ctx.translate(dirx * 6 * u, 0); crouch = 0.86; }
+  else if (p.diveT > 0 && p.isGK) { ctx.translate(0, 0); crouch = 0.9; }
   else ctx.translate(dirx * Math.min(2, sp / 60) * u, 0);
+  if (crouch !== 1) ctx.scale(1, crouch);
+  if (p.dodgeT > 0) { ctx.globalAlpha = 0.95; }
   // legs
   ctx.fillStyle = kit; ctx.fillRect(-5 * u, -9 * u, 3.6 * u, 8 * u + swing * 3 * u);
   ctx.fillRect(1.4 * u, -9 * u, 3.6 * u, 8 * u - swing * 3 * u);
@@ -156,7 +171,7 @@ function drawPlayer(ctx, p) {
   ctx.fillStyle = kit2; ctx.fillRect(-5.6 * u, -14 * u, 11.2 * u, 6 * u);
   // arms
   ctx.fillStyle = '#e8b98a';
-  const armUp = p.celeb ? -7 : 0;
+  const armUp = (p.celeb || (p.diveT > 0 && p.isGK)) ? -7 : 0;
   ctx.fillRect(-9.2 * u, (-21 + armUp) * u + swing * 2 * u, 3 * u, 8 * u); ctx.fillRect(6.2 * u, (-21 + armUp) * u - swing * 2 * u, 3 * u, 8 * u);
   // torso
   ctx.fillStyle = kit; ctx.beginPath(); ctx.roundRect(-6.4 * u, -23 * u, 12.8 * u, 11 * u, 2.5 * u); ctx.fill();
@@ -225,6 +240,11 @@ function drawIndicators(ctx) {
         ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(gx - 1, gy - 1, gw + 2, 7 * s + 2);
         ctx.fillStyle = v < 0.5 ? '#4ade80' : v < 0.85 ? '#facc15' : '#ef4444'; ctx.fillRect(gx, gy, gw * v, 7 * s);
       }
+    }
+    if (T.passTgt && T.ctrl && G.ball.owner === T.ctrl) { // pass target marker
+      const q = T.passTgt, qx = sx(q.x), qy = sy(q.y, 0);
+      ctx.strokeStyle = '#fde047'; ctx.lineWidth = Math.max(2, 2.4 * s); ctx.beginPath(); ctx.ellipse(qx, qy, 14 * s, 6.5 * s, 0, 0, 7); ctx.stroke();
+      if (T.passAim) { const ax = sx(T.passAim.tx), ay = sy(T.passAim.ty, 0); ctx.fillStyle = 'rgba(253,224,71,0.9)'; ctx.beginPath(); ctx.moveTo(ax, ay - 7 * s); ctx.lineTo(ax + 6 * s, ay); ctx.lineTo(ax, ay + 7 * s); ctx.lineTo(ax - 6 * s, ay); ctx.closePath(); ctx.fill(); }
     }
     if (T.next && T.next !== T.ctrl && !T.next.red) { // who control will switch to
       const p = T.next, X = sx(p.x), Y = sy(p.y, 0);

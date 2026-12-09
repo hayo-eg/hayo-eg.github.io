@@ -139,7 +139,7 @@ function pickTarget(p, dx, dy, kind) {
     if (cos < (kind === 'through' ? 0.45 : 0.5)) continue;
     let open = 300;
     for (const o of G.players) if (o.team !== p.team && !o.red) open = Math.min(open, hyp(o.x - q.x, o.y - q.y));
-    let s = cos * 2.4 - dist / 1400 + Math.min(open, 160) / 160 * 0.7;
+    let s = cos * 4 - dist / 1800 + Math.min(open, 160) / 160 * 0.6;
     if (kind === 'through') { const prog = (q.x - p.x) * d; s += prog / 500; if (prog < 0) s -= 2; }
     if (kind === 'lob') s += dist / 1200;
     if (q.isGK) s -= 0.8;
@@ -154,6 +154,29 @@ function pressureOn(p) {
   let m = 1e9;
   for (const o of G.players) if (o.team !== p.team && !o.red) m = Math.min(m, hyp(o.x - p.x, o.y - p.y));
   return clamp(1 - m / 110, 0, 1);
+}
+
+
+// Where to play a ball so that it arrives at the receiver's feet (or in front of him for a through ball).
+// Ground ball model: speed decays as exp(-0.85 t), so distance(t) = v0/0.85 * (1 - exp(-0.85 t)).
+function passPlan(p, tgt, kind, charge) {
+  const d = G.teams[p.team].dir, k = 0.85, boost = 1 + 0.5 * (charge || 0);
+  const vx = tgt.vx, vy = tgt.vy, sp = hyp(vx, vy);
+  let t = 0.5, tx = tgt.x, ty = tgt.y;
+  for (let i = 0; i < 5; i++) {
+    let ax = tgt.x + vx * t, ay = tgt.y + vy * t;
+    if (kind === 'through') {
+      let ux = d, uy = 0; if (sp > 45) { ux = vx / sp; uy = vy / sp; }
+      const extra = sp > 45 ? 55 : 120; ax += ux * extra; ay += uy * extra;
+    }
+    ax = clamp(ax, 15, P.L - 15); ay = clamp(ay, 15, P.W - 15);
+    const D = hyp(ax - p.x, ay - p.y);
+    t = (D / (kind === 'through' ? 640 : 720) + 0.14) / boost;
+    tx = ax; ty = ay;
+  }
+  const D = hyp(tx - p.x, ty - p.y), decay = 1 - Math.exp(-k * t);
+  let v0 = D * k / decay + 13 * t;
+  return { tx, ty, D, t, v0: Math.min(v0, 1150) };
 }
 
 // type: pass | through | lob | shoot ; (ix,iy) intended direction (unit or 0), charge 0..1, curl -1..1 (0 none)
@@ -196,33 +219,33 @@ function kickBall(p, type, ix, iy, charge, curl) {
     G.stats[p.team].shots++;
     const tt = (gx - p.x) / (vx || 1e-6);
     if (tt > 0) { const yy = p.y + vy * tt; if (Math.abs(yy - P.MID) < P.goalHalf + 4) G.stats[p.team].on++; }
-    b.shotBy = p.team;
+    b.shotBy = p.team; b.aim = null;
     SFX.kick(pw); if (pw > 0.6 && distG < 800) boost(0.35);
     if (isPen) penaltyGK(p, vy / (Math.abs(vx) || 1) * Math.abs(gx - p.x), human);
   } else {
     let tgt = pickTarget(p, dx, dy, type);
     if (type === 'pass' || type === 'through') {
-      let tx, ty, dist;
+      let dist, planV = 0;
       if (tgt) {
-        tx = tgt.x; ty = tgt.y;
-        if (type === 'through') { tx += tgt.vx * 0.9 + d * 110; ty += tgt.vy * 0.9; tx = clamp(tx, 20, P.L - 20); ty = clamp(ty, 20, P.W - 20); }
-        else { tx += tgt.vx * 0.35; ty += tgt.vy * 0.35; }
-        dist = hyp(tx - p.x, ty - p.y);
-        const dd = dirToward(p.x, p.y, tx, ty); dx = dd[0]; dy = dd[1];
-      } else { dist = 320 + 260 * charge; }
+        const pl = passPlan(p, tgt, type, charge);
+        dist = pl.D; planV = pl.v0; b.aim = { x: pl.tx, y: pl.ty, t: pl.t, kind: type };
+        const dd = dirToward(p.x, p.y, pl.tx, pl.ty); dx = dd[0]; dy = dd[1];
+      } else { dist = 320 + 260 * charge; b.aim = null; }
       const q = (p.pass / 100) * (human ? 1 : ai.pass);
-      const ang = Math.atan2(dy, dx) + gauss() * 0.045 * (1.25 - q) * (1 + press * 0.8 + fatigue * 0.8);
-      const sp = (dist * 0.95 + 90) * (1 + 0.35 * charge) * (0.9 + q * 0.14);
-      vx = Math.cos(ang) * Math.min(sp, 1100); vy = Math.sin(ang) * Math.min(sp, 1100);
-      b.target = tgt && type !== 'through' ? tgt : (tgt || null);
-      if (type === 'through' && tgt) b.target = tgt;
+      const ang = Math.atan2(dy, dx) + gauss() * 0.035 * (1.25 - q) * (1 + press * 0.8 + fatigue * 0.8);
+      const sp = planV ? planV * (0.97 + q * 0.05) : (dist * 0.95 + 90) * (1 + 0.35 * charge) * (0.9 + q * 0.14);
+      vx = Math.cos(ang) * Math.min(sp, 1200); vy = Math.sin(ang) * Math.min(sp, 1200);
+      b.target = tgt || null;
       G.stats[p.team].passes++; pw = 0.35 + charge * 0.4; SFX.kick(pw);
       if (type === 'through' && tgt) markOffside(p, tgt);
       if (type === 'pass' && tgt) markOffside(p, tgt);
     } else { // lob / cross
       let tx, ty;
-      if (tgt) { tx = tgt.x + tgt.vx * 0.8; ty = tgt.y + tgt.vy * 0.8; }
-      else { tx = p.x + dx * (420 + 420 * charge); ty = p.y + dy * (420 + 420 * charge); }
+      if (tgt) {
+        tx = tgt.x; ty = tgt.y;
+        for (let i = 0; i < 3; i++) { const dd0 = hyp(tx - p.x, ty - p.y); const vz0 = clamp(240 + dd0 * 0.17 + charge * 60, 260, 540); const T0 = 2 * vz0 / GRAV; tx = clamp(tgt.x + tgt.vx * T0 * 0.9, 15, P.L - 15); ty = clamp(tgt.y + tgt.vy * T0 * 0.9, 15, P.W - 15); }
+        b.aim = { x: tx, y: ty, t: 1, kind: 'lob' };
+      } else { tx = p.x + dx * (420 + 420 * charge); ty = p.y + dy * (420 + 420 * charge); b.aim = null; }
       // in the final third with no clear input, cross into the box
       const dd = dirToward(p.x, p.y, tx, ty); dx = dd[0]; dy = dd[1];
       const dist = hyp(tx - p.x, ty - p.y);
@@ -269,7 +292,7 @@ function callOffside(p) {
 /* ---------- Tackle / fouls ---------- */
 function doTackle(p) {
   if (p.tackleT > 0 || p.stunT > 0) return;
-  p.tackleT = 0.32; p.lastTackle = G.t;
+  p.tackleT = 0.4; p.lastTackle = G.t;
   const d = G.teams[p.team].dir;
   // lunge forward
   const sp = 250; p.vx += Math.cos(p.face) * sp; p.vy += Math.sin(p.face) * sp;
@@ -282,7 +305,7 @@ function resolveTackle(p) {
   const c = b.owner;
   if (c && c.team !== p.team && p.tackleT > 0.05) {
     const dist = hyp(c.x - p.x, c.y - p.y);
-    if (dist < 24) {
+    if (dist < 29) {
       p.tackleT = 0; // contact consumed
       if (c.dodgeT > 0.05) { return; } // evaded
       // geometry: is tackler coming from behind?
@@ -564,12 +587,17 @@ function stepPickups() {
   for (const gk of G.players) {
     if (!gk.isGK || gk.red) continue;
     if (b.last && b.last.team === gk.team && b.shotBy == null) continue;
-    const reach = gk.diveT > 0 ? 42 + G.diff.gk * 12 : 26;
-    const dx = b.x - gk.x, dy = b.y - gk.y, dist = hyp(dx, dy);
+    const reach = gk.diveT > 0 ? 38 + G.diff.gk * 22 : 30;
+    let dx = b.x - gk.x, dy = b.y - gk.y, dist = hyp(dx, dy);
+    if (b.px != null) { // swept check: closest approach along this frame's path
+      const sx = b.x - b.px, sy = b.y - b.py, L2 = sx * sx + sy * sy;
+      if (L2 > 1) { const u = clamp(((gk.x - b.px) * sx + (gk.y - b.py) * sy) / L2, 0, 1); const cx = b.px + sx * u, cy = b.py + sy * u; const d2 = hyp(cx - gk.x, cy - gk.y); if (d2 < dist) { dist = d2; dx = cx - gk.x; dy = cy - gk.y; } }
+    }
     if (dist < reach && b.z < 70 && gk.cool <= 0 && (b.shotBy != null && b.shotBy !== gk.team || sp < 250)) {
       if (sp < 250) { b.owner = gk; b.last = gk; b.vz = 0; b.z = 0; b.shotBy = null; b.target = null; gk.hold = 1.4; takeBallHuman(gk); return; }
-      const lvl = gk.team === 0 && G.teams[0].human == null ? G.diff.gk : (G.teams[gk.team].human != null ? 0.85 : G.diff.gk);
-      const p = clamp(1.15 - sp / 1700 + (lvl - 0.8) * 0.3 - (dist / reach) * 0.25, 0.25, 0.97);
+      const lvl = G.teams[gk.team].human != null ? 0.85 : G.diff.gk;
+      const skill = clamp((lvl - 0.55) / 0.5, 0, 1); // 0 easy .. 1 legendary
+      const p = clamp(0.55 + skill * 0.38 - Math.max(0, sp - 600) / 2600 - (dist / reach) * 0.15, 0.2, 0.96);
       if (Math.random() < p) {
         SFX.save(); boost(0.7); G.stats[gk.team];
         if (Math.random() < 0.55 && sp < 1000) { b.owner = gk; b.last = gk; b.vx = b.vy = b.vz = 0; b.z = 0; gk.hold = 1.2; b.shotBy = null; takeBallHuman(gk); say('تصدٍ رائع!', '', 'info', 1); }
