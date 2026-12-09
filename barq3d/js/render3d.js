@@ -763,8 +763,13 @@ function syncPlayers(dt, now) {
     if (isHero && R3.heroHead) {
       rig.head.matrixWorld.decompose(R3.heroHead.position, R3.heroHead.quaternion, v3a);
       R3.heroHead.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(upV, R3.heroYaw === undefined ? -Math.PI / 2 : R3.heroYaw));
-      R3.heroHead.visible = true;
-      heroPlaced = true;
+      // The painted face is only readable from a few metres away; at play
+      // distance it reads as a dark band across the eyes, so it is shown only
+      // when the camera is close (celebration / lineup / player card framing).
+      const ac = R3.view === 'broadcast' ? R3.pcam : R3.cam;
+      const near = ac ? ac.position.distanceTo(R3.heroHead.position) < 9 : false;
+      R3.heroHead.visible = near;
+      heroPlaced = near;
     }
     // facing arrow (top-down readability)
     const yaw = Math.atan2(Math.cos(p.face), Math.sin(p.face));
@@ -859,13 +864,24 @@ function updateCamera(dt) {
   if (R3.view === 'broadcast') {
     // broadcast: camera above the near touchline, pans with the ball and keeps
     // the goal or the centre circle in frame (Sensible Soccer framing rule)
-    const kx = Math.min(1, (dt || 0.016) * 3.6);
+    // Sensible Soccer framing: follow the ball along the pitch, but clamp so the
+    // camera never pulls back far enough to show the whole pitch (players must
+    // stay big enough to read kit colour). The clamp is derived from the actual
+    // visible width at this framing, not a fixed number.
+    const kx = Math.min(1, (dt || 0.016) * 4.0);
     R3.cx += (WX(b.x) - R3.cx) * kx;
-    const maxX = (P.L * SC) / 2 + 2;
-    R3.cx = Math.max(-maxX, Math.min(maxX, R3.cx));
-    R3.cz += (WZ(b.y) * 0.28 - R3.cz) * Math.min(1, (dt || 0.016) * 3);
-    R3.pcam.position.set(R3.cx, 24, 34);
-    R3.pcam.lookAt(R3.cx, 0, R3.cz - 6);
+    R3.cz += (WZ(b.y) - R3.cz) * Math.min(1, (dt || 0.016) * 3.2);
+    const camY = 12, camZOff = 26, fovDeg = 40;
+    const visH = 2 * Math.sqrt(camY * camY + camZOff * camZOff) * Math.tan(fovDeg * Math.PI / 360);
+    const bAspect = R3.vw / Math.max(1, R3.vh);
+    const visW = visH * bAspect;
+    const limX = Math.max(0, (P.L * SC) / 2 - visW / 2 + 2);
+    const limZ = Math.max(0, (P.W * SC) / 2 - visH / 2 + 2);
+    R3.cx = Math.max(-limX, Math.min(limX, R3.cx));
+    R3.cz = Math.max(-limZ, Math.min(limZ, R3.cz));
+    if (R3.pcam.fov !== fovDeg) { R3.pcam.fov = fovDeg; R3.pcam.updateProjectionMatrix(); }
+    R3.pcam.position.set(R3.cx, camY, R3.cz + camZOff);
+    R3.pcam.lookAt(R3.cx, 1.2, R3.cz - 2);
     return;
   }
   R3.cx += (WX(b.x) - R3.cx) * k;
