@@ -469,6 +469,7 @@ function stepBall(dt) {
       const tx = o.x + Math.cos(o.face) * lead, ty = o.y + Math.sin(o.face) * lead;
       const k = Math.min(1, dt * (o.dashing ? 14 : 22));
       b.x += (tx - b.x) * k; b.y += (ty - b.y) * k; b.z = 0;
+      { const gx = b.x - o.x, gy = b.y - o.y, gd = hyp(gx, gy); if (gd > 30) { b.x = o.x + gx / gd * 30; b.y = o.y + gy / gd * 30; } } // ball can't trail further than 30 u (no 'sticking' / dragging)
       b.vx = o.vx; b.vy = o.vy;
       // tired dash: ball runs away
       if (o.dashing && o.stamina < 22 && Math.random() < dt * 1.3) {

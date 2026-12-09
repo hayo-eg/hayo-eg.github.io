@@ -27,6 +27,15 @@ function formationTarget(p) {
   return [ownGoalX(p.team) + d * u * P.L, v * P.W];
 }
 
+// low-pass the formation anchor so the AI doesn't dither as the ball moves (intent latching)
+const _formationRaw = formationTarget;
+function formationTargetSmooth(p) {
+  const t = _formationRaw(p);
+  if (p.fsT === undefined || G.phase !== 'play') { p.fsX = t[0]; p.fsY = t[1]; p.fsT = G.t; return t; }
+  if (p.fsT !== G.t) { const k = Math.min(1, (G.t - p.fsT) * 3.2); p.fsX += (t[0] - p.fsX) * k; p.fsY += (t[1] - p.fsY) * k; p.fsT = G.t; }
+  return [p.fsX, p.fsY];
+}
+
 function secondLastDefenderX(att) { // x in attacker's frame
   const d = G.teams[att].dir;
   const xs = G.players.filter(o => o.team !== att && !o.red).map(o => o.x * d).sort((a, c) => c - a);
@@ -288,7 +297,8 @@ function aiIntent(p, dt) {
   const out = { mx: 0, my: 0, dash: false, speed: 1 };
   if (p.frozen && !(G.restart && G.restart.taker === p)) return out;
   if (p.isGK && !(G.restart && G.restart.taker === p)) return gkAI(p, dt);
-  const goTo = (tx, ty, slow) => { const dd = hyp(tx - p.x, ty - p.y); if (dd > 4) { const n = normv(tx - p.x, ty - p.y); out.mx = n[0]; out.my = n[1]; out.speed = slow ? clamp(dd / 70, 0.25, 1) : 1; } };
+  const goTo = (tx, ty, slow) => { const dd = hyp(tx - p.x, ty - p.y); // arrive: slow down near the target and stop inside a dead zone (no overshoot / wobble)
+    const dz = slow ? 5 : 3; if (dd > (p.atTgt ? dz + 4 : dz)) { p.atTgt = false; const n = normv(tx - p.x, ty - p.y); out.mx = n[0]; out.my = n[1]; out.speed = slow ? clamp(dd / 70, 0.25, 1) : clamp(dd / 30, 0.3, 1); } else p.atTgt = true; };
   if (G.phase === 'goal') {
     const gi = G.goalInfo;
     if (gi.stage >= 1 && gi.scorer && !gi.own) {
@@ -325,7 +335,7 @@ function aiIntent(p, dt) {
   // double-press plan from the human
   if (p.plan && p.plan.t > 0) { p.plan.t -= dt; const c = b.owner && b.owner.team !== p.team ? b.owner : b; goTo(c.x, c.y); out.dash = true; return out; }
   if (poss) { // attacking support runs
-    let [tx, ty] = formationTarget(p);
+    let [tx, ty] = formationTargetSmooth(p);
     if (p.grp !== 'def') {
       const line = secondLastDefenderX(p.team);
       p.runT -= dt;
@@ -367,7 +377,7 @@ function aiIntent(p, dt) {
     goTo(tx, ty, true); return out;
   }
   // mark: stay goal-side of the nearest opponent in our half, else hold the line
-  let [tx, ty] = formationTarget(p);
+  let [tx, ty] = formationTargetSmooth(p);
   let mark = null, md = 1e9;
   for (const o of G.players) if (o.team !== p.team && !o.red && !o.isGK) { const dd = hyp(o.x - tx, o.y - ty); if (dd < md) { md = dd; mark = o; } }
   if (mark && md < 160 && p.grp !== 'atk') { tx = mark.x + (ownGoalX(p.team) - mark.x) * 0.12 - d * 8; ty = mark.y; }
@@ -410,7 +420,9 @@ function movePlayer(p, it, dt) {
     else if (b.owner !== p && sp < 25 && hyp(b.x - p.x, b.y - p.y) < 400) p.face = angLerp(p.face, Math.atan2(b.y - p.y, b.x - p.x), Math.min(1, dt * 5));
   }
   p.x += p.vx * dt; p.y += p.vy * dt;
+  if (p.x < -40 || p.x > P.L + 40) p.vx = 0; if (p.y < -40 || p.y > P.W + 40) p.vy = 0;
   p.x = clamp(p.x, -40, P.L + 40); p.y = clamp(p.y, -40, P.W + 40);
+  if (p.frozen && G.phase !== 'play') { p.vx *= 0.5; p.vy *= 0.5; if (hyp(p.vx, p.vy) < 8) p.vx = p.vy = 0; }
   if (p.celeb > 0 && G.phase !== 'goal') p.celeb = 0;
   p.run = (p.run || 0) + sp * dt * 0.06;
 }
