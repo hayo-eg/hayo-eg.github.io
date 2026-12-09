@@ -931,6 +931,16 @@ function resize() {
 
 function updateCamera(dt) {
   if (!R3.cam) return;
+  // debug/QA camera: lets a test frame a specific moment (a dive, a celebration)
+  // without fighting the follow camera. Never set during normal play.
+  if (R3.debugCam) {
+    const dc = R3.debugCam;
+    R3.pcam.fov = dc.fov || 40;
+    R3.pcam.updateProjectionMatrix();
+    R3.pcam.position.set(dc.pos[0], dc.pos[1], dc.pos[2]);
+    R3.pcam.lookAt(dc.look[0], dc.look[1], dc.look[2]);
+    return;
+  }
   const b = G.ball || { x: P.L / 2, y: P.MID };
   const k = Math.min(1, (dt || 0.016) * 5.5);
   if (R3.view === 'broadcast') {
@@ -993,7 +1003,7 @@ function render() {
   syncBall(dt);
   syncMarkers();
   syncHud(now);
-  R3.renderer.render(R3.scene, R3.view === 'broadcast' ? R3.pcam : R3.cam);
+  R3.renderer.render(R3.scene, (R3.view === 'broadcast' || R3.debugCam) ? R3.pcam : R3.cam);
   const inf = R3.renderer.info.render;
   R3.perf.calls = inf.calls;
   R3.perf.tris = inf.triangles;
