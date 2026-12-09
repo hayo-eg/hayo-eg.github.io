@@ -58,7 +58,8 @@ function humanIntent(T, p, dt) {
         const maxT = c.btn === 'shoot' ? 0.9 : 0.5;
         const ch = clamp(c.t / maxT, 0, 1);
         let ax = dx, ay = dy; if (!ax && !ay) { ax = Math.cos(p.face); ay = Math.sin(p.face); }
-        const curl = c.btn === 'shoot' && (raw.dash || raw.dodge) ? (dy > 0.2 ? 1 : dy < -0.2 ? -1 : (p.y < P.MID ? 1 : -1)) : 0;
+        if (c.btn === 'shoot' && !dx && !dy) { const gx0 = oppGoalX(p.team), dg = dirToward(p.x, p.y, gx0, P.MID); if (hyp(gx0 - p.x, P.MID - p.y) < 1000 && dg[0] * ax + dg[1] * ay > -0.2) { ax = dg[0]; ay = dg[1]; } } // no stick: shoot at goal
+        const curl = c.btn === 'shoot' && (raw.dash || raw.curl) ? (dy > 0.2 ? 1 : dy < -0.2 ? -1 : (p.y < P.MID ? 1 : -1)) : 0;
         kickBall(p, c.btn, ax, ay, c.btn === 'shoot' ? Math.max(ch, 0.22) : ch, curl);
         T.charge = null;
       }
@@ -83,7 +84,7 @@ function humanIntent(T, p, dt) {
       if (m) { m.plan = { t: 3, kind: 'press' }; say('ضغط مزدوج', '', 'info', 0.8); }
     }
     if (down('dodge') && p.dodgeCd <= 0) dodge(p, dx, dy);
-    if (down('switch')) manualSwitch(T);
+    if (down('switch') || (typeof UI !== 'undefined' && UI.touch && down('through'))) manualSwitch(T);
     out.dash = raw.dash && (out.mx || out.my) && p.stamina > 2;
   }
   if (down('switch') && hasBall) manualSwitch(T);

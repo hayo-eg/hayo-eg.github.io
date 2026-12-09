@@ -45,7 +45,7 @@ function controlsHTML(scheme) {
      ['مراوغة / تمويه', map.labels.dodge], ['تبديل اللاعب', map.labels.switch], ['تسديدة قوسية', 'تسديد + اندفاع']].map(r => '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td></tr>').join('') + '</table>';
   let h = rows(KEYMAPS[scheme], 'اللاعب الأول: ' + KEYMAPS[scheme].name);
   if (UI.mode === 2) h += rows(KEYMAPS.P2, 'اللاعب الثاني (الأسهم)');
-  h += '<div class="nb">إيقاف مؤقت: Esc أو P · كتم: M · على الموبايل: عصا اللمس يمين الشاشة أزرار.</div>';
+  h += '<div class="nb">إيقاف مؤقت: Esc أو P · كتم: M · على الموبايل: العصا يسار الشاشة والأزرار يمين. اسحب زر التسديد يمين أو يسار = تسديدة ملتفة. لمسة سريعة على «جري» = مراوغة، والضغط المستمر = جري. أثناء الدفاع: «بيني» = تبديل اللاعب.</div>';
   return h;
 }
 
@@ -126,7 +126,7 @@ addEventListener('blur', () => { if (UI.playing && !G.paused) pauseGame(true); f
 function setupTouch() {
   const area = $('joyArea'), base = $('joyBase'), knob = $('joyKnob');
   let jid = null, ox = 0, oy = 0;
-  const R_MAX = 52;
+  const R_MAX = 46;
   area.addEventListener('pointerdown', e => {
     if (jid !== null) return; jid = e.pointerId; area.setPointerCapture(jid);
     const r = area.getBoundingClientRect(); ox = e.clientX; oy = e.clientY;
@@ -136,16 +136,31 @@ function setupTouch() {
   area.addEventListener('pointermove', e => {
     if (e.pointerId !== jid) return; let dx = e.clientX - ox, dy = e.clientY - oy; const l = hyp(dx, dy);
     if (l > R_MAX) { dx = dx / l * R_MAX; dy = dy / l * R_MAX; }
+    const l0 = hyp(e.clientX - ox, e.clientY - oy);
+    if (l0 > R_MAX * 1.5) { const k = (l0 - R_MAX * 1.5) / l0; ox += (e.clientX - ox) * k; oy += (e.clientY - oy) * k; const r = area.getBoundingClientRect(); base.style.left = (ox - r.left) + 'px'; base.style.top = (oy - r.top) + 'px'; dx = e.clientX - ox; dy = e.clientY - oy; const l2 = hyp(dx, dy); if (l2 > R_MAX) { dx = dx / l2 * R_MAX; dy = dy / l2 * R_MAX; } } // base follows the thumb
     knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
     const inp = G.inputs[0]; if (!inp) return;
-    const m = hyp(dx, dy) / R_MAX; if (m < 0.14) { inp.dx = inp.dy = 0; } else { inp.dx = dx / R_MAX / Math.max(m, 0.001) * Math.min(1, m * 1.15); inp.dy = dy / R_MAX / Math.max(m, 0.001) * Math.min(1, m * 1.15); }
+    const m = hyp(dx, dy) / R_MAX; if (m < 0.12) { inp.dx = inp.dy = 0; } else { const s = Math.min(1, m * 1.3) / Math.max(m, 0.001); inp.dx = dx / R_MAX * s; inp.dy = dy / R_MAX * s; }
   });
   const end = e => { if (e.pointerId !== jid) return; jid = null; base.style.display = 'none'; const inp = G.inputs[0]; if (inp) { inp.dx = inp.dy = 0; inp.touchMove = false; } };
   area.addEventListener('pointerup', end); area.addEventListener('pointercancel', end);
   document.querySelectorAll('.tb').forEach(b => {
-    const k = b.dataset.b;
-    b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); b.classList.add('dn'); SFX.init(); const inp = G.inputs[0]; if (inp) inp.raw[k] = true; });
-    const up = e => { b.classList.remove('dn'); const inp = G.inputs[0]; if (inp) inp.raw[k] = false; };
+    const k = b.dataset.b; let x0 = 0, t0 = 0, curled = false;
+    b.addEventListener('pointerdown', e => {
+      e.preventDefault(); b.setPointerCapture(e.pointerId); b.classList.add('dn'); SFX.init(); const inp = G.inputs[0]; if (!inp) return;
+      x0 = e.clientX; t0 = performance.now(); curled = false; inp.raw[k] = true;
+    });
+    b.addEventListener('pointermove', e => { // sideways flick on SHOOT = curled shot
+      if (k !== 'shoot' || !b.classList.contains('dn') || curled) return;
+      if (Math.abs(e.clientX - x0) > 20) { curled = true; const inp = G.inputs[0]; if (inp) inp.raw.curl = true; b.classList.add('curl'); }
+    });
+    const up = e => {
+      if (!b.classList.contains('dn')) return;
+      b.classList.remove('dn'); b.classList.remove('curl'); const inp = G.inputs[0]; if (!inp) return;
+      inp.raw[k] = false;
+      if (k === 'dash' && performance.now() - t0 < 190) { inp.raw.dodge = true; setTimeout(() => { inp.raw.dodge = false; }, 90); } // quick tap = skill move
+      if (k === 'shoot') setTimeout(() => { inp.raw.curl = false; }, 120);
+    };
     b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
   });
 }
@@ -153,8 +168,9 @@ function updateTouchLabels() {
   if (!UI.touch || !G.teams.length) return;
   const T = G.teams[0], has = G.ball && G.ball.owner && T.ctrl === G.ball.owner;
   if (UI.lastHas === has) return; UI.lastHas = has;
-  const L = has ? { shoot: 'تسديد', pass: 'تمرير', lob: 'عرضية', through: 'بيني' } : { shoot: 'تدخل', pass: 'ضغط', lob: 'ضغط ٢', through: 'بيني' };
+  const L = has ? { shoot: 'تسديد', pass: 'تمرير', lob: 'عرضية', through: 'بيني' } : { shoot: 'تدخل', pass: 'ضغط', lob: 'ضغط ٢', through: 'تبديل' };
   for (const k in L) document.querySelector('.b-' + k + ' span').textContent = L[k];
+  const hint = document.querySelector('.b-shoot i'); if (hint) hint.style.visibility = has ? 'visible' : 'hidden';
 }
 
 function toggleMute() { SFX.setMuted(!SFX.isMuted()); const t = SFX.isMuted() ? '🔇' : '🔊'; $('btnMute').textContent = t; $('btnMuteSetup').textContent = t; $('pMute').textContent = 'الصوت: ' + (SFX.isMuted() ? 'مكتوم' : 'شغال'); }

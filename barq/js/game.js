@@ -179,6 +179,20 @@ function passPlan(p, tgt, kind, charge) {
   return { tx, ty, D, t, v0: Math.min(v0, 1150) };
 }
 
+
+// Predict where a curled shot crosses x = gx using the same ball physics (cheap fixed-step copy).
+function curlEndY(x0, y0, ang, sp, vz0, spin, gx) {
+  let x = x0, y = y0, z = 0, vx = Math.cos(ang) * sp, vy = Math.sin(ang) * sp, vz = vz0, s = spin; const h = 1 / 90;
+  for (let i = 0; i < 400; i++) {
+    if (z > 0 || vz > 0) { vz -= GRAV * h; z += vz * h; const f = Math.exp(-0.12 * h); vx *= f; vy *= f; if (z <= 0) { z = 0; if (Math.abs(vz) > 70) { vz = -vz * 0.56; vx *= 0.86; vy *= 0.86; } else vz = 0; } }
+    else { const v = Math.hypot(vx, vy); if (v > 0) { const ns = Math.max(0, v * Math.exp(-0.85 * h) - 26 * h), k = ns / v; vx *= k; vy *= k; } }
+    if (s) { vx += -vy * s * 0.9 * h; vy += vx * s * 0.9 * h; s *= Math.exp(-0.7 * h); }
+    x += vx * h; y += vy * h;
+    if ((gx > x0 && x >= gx) || (gx < x0 && x <= gx)) return y;
+  }
+  return y;
+}
+
 // type: pass | through | lob | shoot ; (ix,iy) intended direction (unit or 0), charge 0..1, curl -1..1 (0 none)
 function kickBall(p, type, ix, iy, charge, curl) {
   const b = G.ball, T = G.teams[p.team], d = T.dir;
@@ -191,7 +205,7 @@ function kickBall(p, type, ix, iy, charge, curl) {
   if (!dx && !dy) { dx = Math.cos(p.face); dy = Math.sin(p.face); }
   const fatigue = p.stamina < 30 ? (30 - p.stamina) / 30 : 0;
   const press = pressureOn(p);
-  let vx, vy, vz = 0, spin = 0, pw = 0.5;
+  let vx, vy, vz = 0, spin = 0, pw = 0.5, curlDelta = 0, curlTy = null;
   b.x = p.x + dx * 12; b.y = p.y + dy * 12; b.z = 0;
   if (type === 'shoot') {
     const gx = oppGoalX(p.team);
@@ -205,13 +219,27 @@ function kickBall(p, type, ix, iy, charge, curl) {
       const side = clamp(Math.abs(dy) > 0.2 ? dy : 0, -1, 1);
       ty = P.MID + (human || isPen ? side * (P.goalHalf - 10) * (0.9 + 0.1 * charge) : side * P.goalHalf * 0.8);
       if (!human && !isPen) ty = P.MID + (Math.random() < 0.5 ? -1 : 1) * rnd(0.3, 0.85) * P.goalHalf;
-      if (curl) { ty += curl * 48; spin = -curl * 0.32; }
+      if (curl) { // finesse: aim wide of the post and let the spin bend it back in
+        if (Math.abs(ty - P.MID) < 8) ty = P.MID + (p.y < P.MID ? 1 : -1) * (P.goalHalf - 14);
+        let sd = Math.sign(ty - P.MID) || (p.y < P.MID ? 1 : -1);
+        const dgT = hyp(tx - p.x, ty - p.y), Tf = dgT / 620 * 1.15;
+        const cdir = -sd * G.teams[p.team].dir; // spin sign that bends the ball back toward the middle
+        spin = 0.55 * cdir; curlTy = ty;
+      }
       const dd = dirToward(p.x, p.y, tx, ty); dx = dd[0]; dy = dd[1];
     }
     pw = clamp(charge, 0.12, 1);
     const sigma = (0.04 + 0.085 * pw * pw) * (1.4 - p.shot / 100) * (human ? 1 : ai.aim) * (1 + fatigue * 0.8) * (1 + press * 0.5);
-    const ang = Math.atan2(dy, dx) + gauss() * sigma * (isPen ? 0.6 : 1);
-    const sp = (480 + 640 * pw) * (0.9 + p.shot / 100 * 0.2);
+    const sp = (480 + 640 * pw) * (curlTy != null ? 0.93 : 1) * (0.9 + p.shot / 100 * 0.2);
+    const vzPre = 40 + pw * 130;
+    if (curlTy != null) { // find the launch angle whose curve ends on the target
+      const base = Math.atan2(dy, dx); let lo = -0.7, hi = 0.7;
+      const f = d0 => curlEndY(p.x, p.y, base + d0, sp, vzPre, spin, gx) - curlTy;
+      const sgn = f(lo) < f(hi) ? 1 : -1;
+      for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2; if ((f(m) > 0) === (sgn > 0)) hi = m; else lo = m; }
+      curlDelta = -(lo + hi) / 2;
+    }
+    const ang = Math.atan2(dy, dx) - curlDelta + gauss() * sigma * (isPen ? 0.6 : 1);
     vx = Math.cos(ang) * sp; vy = Math.sin(ang) * sp;
     vz = 40 + pw * 130 + gauss() * 30 * (0.4 + pw);
     if (cosG < 0.45) vz *= 0.6;
@@ -250,7 +278,7 @@ function kickBall(p, type, ix, iy, charge, curl) {
       const dd = dirToward(p.x, p.y, tx, ty); dx = dd[0]; dy = dd[1];
       const dist = hyp(tx - p.x, ty - p.y);
       vz = clamp(240 + dist * 0.17 + charge * 60, 260, 540);
-      const T2 = 2 * vz / GRAV; const sp = dist / T2 * 0.97;
+      const T2 = 2 * vz / GRAV; const sp = dist / T2 * 1.05;
       const ang = Math.atan2(dy, dx) + gauss() * 0.04 * (1.3 - p.pass / 100) * (human ? 1 : ai.aim);
       vx = Math.cos(ang) * sp; vy = Math.sin(ang) * sp; b.target = tgt;
       G.stats[p.team].passes++; SFX.kick(0.5);
