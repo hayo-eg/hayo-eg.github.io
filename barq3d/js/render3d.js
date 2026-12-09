@@ -707,16 +707,75 @@ function poseRig(rig, p, dt, now) {
   rig.torso.rotation.y = 0.28 * kickW;
   rig.head.rotation.x = 0.12 + 0.16 * runW + 0.35 * tackleW - 0.2 * diveW;
 
+  // ---- goalkeeper animation set ----
+  // The sim already carries the dive as a physical state (diveT counting down
+  // from 0.7 s toward diveX/diveY, with a wider save reach while it runs) and a
+  // hold after a catch. These poses are driven from that state, so the keeper
+  // looks like a keeper without touching the shared sim.
+  let gkRoll = 0, gkLift = 0, gkDiveAmt = 0;
+  if (p.isGK) {
+    const dt0 = Math.max(0, p.diveT || 0);
+    const diving = dt0 > 0.0001;
+    const diveP = diving ? 1 - dt0 / 0.7 : 0;
+    const hold = Math.max(0, p.hold || 0);
+    // extension comes in fast (first third of the dive), then holds
+    const diveOut = diving ? Math.min(1, diveP / 0.33) : 0;
+    gkDiveAmt = diveOut;
+    if (diveOut > 0) {
+      // full-stretch dive: both arms reach for the ball, legs trail, body low
+      rig.uarmL.rotation.set(-0.20, 0, -2.45 * diveOut);
+      rig.uarmR.rotation.set(-0.20, 0, 2.45 * diveOut);
+      rig.farmL.rotation.x = -0.12 * diveOut;
+      rig.farmR.rotation.x = -0.12 * diveOut;
+      rig.thighL.rotation.x = 0.62 * diveOut;
+      rig.thighR.rotation.x = -0.30 * diveOut;
+      rig.shinL.rotation.x = 0.30 * diveOut;
+      rig.shinR.rotation.x = 0.62 * diveOut;
+      rig.torso.rotation.x = -0.18 * diveOut;
+      rig.torso.rotation.y = 0;
+      rig.head.rotation.x = 0.30 * diveOut;
+      gkRoll = 1.45 * diveOut;
+      gkLift = -0.34 * diveOut;
+    } else if (hold > 0) {
+      // caught it: ball to the chest, wind up, then throw it out
+      const rel = hold <= 0.62 ? Math.min(1, (0.62 - hold) / 0.28) : 0;
+      const wind = hold > 0.62 ? 1 : 0;
+      rig.uarmL.rotation.set(-1.15 + 2.0 * rel, 0, -0.55 + 0.35 * rel);
+      rig.uarmR.rotation.set(-1.15 + 2.0 * rel, 0, 0.55 - 0.35 * rel);
+      rig.farmL.rotation.x = -1.55 + 1.0 * rel;
+      rig.farmR.rotation.x = -1.55 + 1.0 * rel;
+      rig.torso.rotation.x = -0.10 - 0.16 * wind + 0.28 * rel;
+      rig.torso.rotation.y = 0;
+      rig.thighL.rotation.x = -0.18; rig.thighR.rotation.x = -0.18;
+      rig.shinL.rotation.x = 0.34; rig.shinR.rotation.x = 0.34;
+      rig.head.rotation.x = 0.10;
+      gkLift = -0.02;
+    } else if (runW < 0.4) {
+      // set position: crouched, arms out and ready, weight forward
+      rig.uarmL.rotation.set(-0.35, 0, -0.85);
+      rig.uarmR.rotation.set(-0.35, 0, 0.85);
+      rig.farmL.rotation.x = -0.90;
+      rig.farmR.rotation.x = -0.90;
+      rig.thighL.rotation.x = -0.30; rig.thighR.rotation.x = -0.30;
+      rig.shinL.rotation.x = 0.58; rig.shinR.rotation.x = 0.58;
+      rig.torso.rotation.x = -0.24;
+      rig.torso.rotation.y = 0;
+      rig.head.rotation.x = 0.18;
+      gkLift = -0.075;
+    }
+  }
+
   // root
   const yaw = Math.atan2(Math.cos(p.face), Math.sin(p.face));
-  rig.root.position.set(WX(p.x), Math.abs(Math.sin(ph)) * 0.035 * runW - 0.16 * tackleW, WZ(p.y));
+  rig.root.position.set(WX(p.x), Math.abs(Math.sin(ph)) * 0.035 * runW - 0.16 * tackleW + gkLift, WZ(p.y));
   rig.root.rotation.set(0, 0, 0, 'YXZ');
   rig.root.quaternion.setFromAxisAngle(upV, yaw);
-  if (diveW > 0) {
+  const rollAmt = p.isGK ? gkRoll : (diveW > 0 ? diveW * 1.15 : 0);
+  if (rollAmt > 0) {
     const dx = (p.diveX || p.x) - p.x, dy = (p.diveY || p.y) - p.y;
     const l = Math.sqrt(dx * dx + dy * dy) || 1;
     v3a.set(dy / l, 0, -dx / l);
-    const q = new window.THREE.Quaternion().setFromAxisAngle(v3a, diveW * 1.15);
+    const q = new window.THREE.Quaternion().setFromAxisAngle(v3a, rollAmt);
     rig.root.quaternion.premultiply(q);
   }
   rig.root.updateMatrixWorld(true);
@@ -799,6 +858,16 @@ function syncPlayers(dt, now) {
 function syncBall(dt) {
   const b = G.ball; if (!b) return;
   const by = WY(b.z);
+  // keeper holding the ball: it sits in his hands at chest height, not at his feet
+  const ow = b.owner;
+  if (ow && ow.isGK && (ow.hold || 0) > 0) {
+    const fx = Math.cos(ow.face), fz = Math.sin(ow.face);
+    ballMesh.position.set(WX(ow.x) + fx * 0.24, 1.02, WZ(ow.y) + fz * 0.24);
+    ballShadow.position.set(WX(ow.x), 0.014, WZ(ow.y));
+    ballShadow.scale.set(1, 1, 1);
+    ballShadow.material.opacity = 0.55;
+    return;
+  }
   ballMesh.position.set(WX(b.x), by + 0.15, WZ(b.y));
   const wvx = b.vx * SC, wvz = b.vy * SC;
   const sp = Math.sqrt(wvx * wvx + wvz * wvz);
