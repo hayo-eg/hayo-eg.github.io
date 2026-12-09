@@ -229,45 +229,168 @@ function faceTexture(THREE) {
   return t;
 }
 
-/* ---------------- rig: 13 rigid parts, one InstancedMesh each ---------------- */
+
+function numberAtlas(THREE) {
+  const cols = 5, rows = 5, cell = 128;
+  const c = mk2d(cols * cell, rows * cell), g = c.getContext('2d');
+  g.clearRect(0, 0, c.width, c.height);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (let n = 1; n <= 25; n++) {
+    const col = (n - 1) % cols, row = Math.floor((n - 1) / cols);
+    const cx = col * cell + cell / 2, cy = row * cell + cell / 2;
+    g.font = 'bold 92px Arial, sans-serif';
+    g.lineWidth = 9; g.strokeStyle = 'rgba(10,12,20,0.85)';
+    g.strokeText(String(n), cx, cy + 4);
+    g.fillStyle = '#ffffff';
+    g.fillText(String(n), cx, cy + 4);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return { tex: t, cols: cols, rows: rows };
+}
+
+function buildNumbers(THREE) {
+  const N = RIG_N, verts = N * 4;
+  const geo = new THREE.BufferGeometry();
+  const pos = new Float32Array(verts * 3);
+  const uv = new Float32Array(verts * 2);
+  const idx = [];
+  const at = numberAtlas(THREE);
+  for (let i = 0; i < N; i++) {
+    const o = i * 4;
+    idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2).setUsage(THREE.DynamicDrawUsage));
+  geo.setIndex(idx);
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+    map: at.tex, transparent: true, depthWrite: false, side: THREE.DoubleSide
+  }));
+  mesh.frustumCulled = false;
+  return { mesh: mesh, geo: geo, at: at };
+}
+
+function syncNumbers() {
+  const B = R3.numbers; if (!B) return;
+  const pos = B.geo.attributes.position.array, uv = B.geo.attributes.uv.array;
+  const n = Math.min(RIG_N, G.players.length);
+  const at = B.at;
+  for (let i = 0; i < RIG_N; i++) {
+    const p = G.players[i];
+    const num = (p && p.num) || 1;
+    const col = (num - 1) % at.cols, row = Math.floor((num - 1) / at.cols);
+    const u0 = col / at.cols, u1 = (col + 1) / at.cols;
+    const v1 = 1 - row / at.rows, v0 = 1 - (row + 1) / at.rows;
+    const o = i * 4;
+    uv[o * 2] = u1; uv[o * 2 + 1] = v0;
+    uv[(o + 1) * 2] = u0; uv[(o + 1) * 2 + 1] = v0;
+    uv[(o + 2) * 2] = u0; uv[(o + 2) * 2 + 1] = v1;
+    uv[(o + 3) * 2] = u1; uv[(o + 3) * 2 + 1] = v1;
+    if (!p || p.red || i >= n) {
+      for (let k = 0; k < 4; k++) { pos[(o + k) * 3] = 0; pos[(o + k) * 3 + 1] = -90; pos[(o + k) * 3 + 2] = 0; }
+      continue;
+    }
+    const m = rigs[i].torso.matrixWorld;
+    const xs = [-0.072, 0.072, 0.072, -0.072], ys = [0.20, 0.20, 0.40, 0.40];
+    for (let k = 0; k < 4; k++) {
+      v3a.set(xs[k], ys[k], -0.128).applyMatrix4(m);
+      pos[(o + k) * 3] = v3a.x; pos[(o + k) * 3 + 1] = v3a.y; pos[(o + k) * 3 + 2] = v3a.z;
+    }
+  }
+  B.geo.attributes.position.needsUpdate = true;
+  B.geo.attributes.uv.needsUpdate = true;
+}
+
+/* ---------------- rig: instanced body parts ---------------- */
 const RIG_N = 24;
 const SKIN = [0xe0ac69, 0xc68642, 0x8d5524, 0xf1c27d, 0xa9714b, 0xd9a06a];
 
-function rigGeometries(THREE) {
-  const box = (w, h, d, dy, dz) => {
-    const g = new THREE.BoxGeometry(w, h, d);
-    if (dy || dz) g.translate(0, dy || 0, dz || 0);
+function mergeGeos(THREE, list) {
+  let total = 0;
+  const parts = list.map(function (it) {
+    const g = it.geo.index ? it.geo.toNonIndexed() : it.geo;
+    if (it.m) g.applyMatrix4(it.m);
+    total += g.attributes.position.count;
     return g;
-  };
+  });
+  const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), uv = new Float32Array(total * 2);
+  let o = 0;
+  for (const g of parts) {
+    const P = g.attributes.position.array, N = g.attributes.normal.array;
+    const U = g.attributes.uv ? g.attributes.uv.array : null;
+    pos.set(P, o * 3); nor.set(N, o * 3);
+    if (U) uv.set(U, o * 2);
+    o += g.attributes.position.count;
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return out;
+}
+
+function rigGeometries(THREE) {
+  const M = (x, y, z, sx, sy, sz) => new THREE.Matrix4().compose(
+    new THREE.Vector3(x || 0, y || 0, z || 0),
+    new THREE.Quaternion(),
+    new THREE.Vector3(sx === undefined ? 1 : sx, sy === undefined ? 1 : sy, sz === undefined ? 1 : sz));
+  const cyl = (rt, rb, h, seg) => new THREE.CylinderGeometry(rt, rb, h, seg || 10, 1);
+  const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+
+  // torso: tapered, elliptical (wider than deep), rounded shoulders on top
+  const torso = mergeGeos(THREE, [
+    { geo: cyl(0.150, 0.122, 0.50, 12), m: M(0, 0.25, 0, 1.28, 1, 0.80) },
+    { geo: new THREE.SphereGeometry(0.150, 12, 8), m: M(0, 0.47, 0, 1.30, 0.62, 0.86) }
+  ]);
+  // pelvis: shorts block, slightly tapered
+  const pelvis = mergeGeos(THREE, [{ geo: cyl(0.128, 0.140, 0.26, 10), m: M(0, 0.0, 0, 1.15, 1, 0.86) }]);
+  // upper arm: sleeve + deltoid cap
+  const uarm = mergeGeos(THREE, [
+    { geo: cyl(0.052, 0.045, 0.29, 8), m: M(0, -0.145, 0) },
+    { geo: new THREE.SphereGeometry(0.058, 8, 6), m: M(0, -0.01, 0, 1, 0.9, 1) }
+  ]);
+  const farm = mergeGeos(THREE, [{ geo: cyl(0.043, 0.036, 0.27, 8), m: M(0, -0.135, 0) }]);
+  const thigh = mergeGeos(THREE, [{ geo: cyl(0.075, 0.058, 0.44, 9), m: M(0, -0.22, 0) }]);
+  const shin = mergeGeos(THREE, [{ geo: cyl(0.056, 0.038, 0.40, 9), m: M(0, -0.20, 0) }]);
+  const foot = mergeGeos(THREE, [
+    { geo: box(0.105, 0.075, 0.24), m: M(0, -0.012, 0.055) },
+    { geo: box(0.10, 0.05, 0.10), m: M(0, 0.0, -0.03) }
+  ]);
+  const neck = mergeGeos(THREE, [{ geo: cyl(0.048, 0.052, 0.09, 8), m: M(0, 0.04, 0) }]);
+  const head = new THREE.SphereGeometry(0.101, 14, 10);
+  head.scale(0.92, 1.06, 1.0);
+  const hair = new THREE.SphereGeometry(0.104, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.52);
+  hair.scale(0.95, 1.05, 1.02);
+  const collar = new THREE.TorusGeometry(0.072, 0.014, 6, 12);
+  collar.rotateX(Math.PI / 2);
+  const cuff = new THREE.TorusGeometry(0.049, 0.011, 6, 10);
+  cuff.rotateX(Math.PI / 2);
+
   return {
-    pelvis: box(0.30, 0.26, 0.20, 0, 0),
-    torso: box(0.30, 0.52, 0.20, 0.26, 0),
-    head: new THREE.SphereGeometry(0.115, 8, 6),
-    uarmL: box(0.095, 0.30, 0.095, -0.15, 0),
-    farmL: box(0.085, 0.28, 0.085, -0.14, 0),
-    uarmR: box(0.095, 0.30, 0.095, -0.15, 0),
-    farmR: box(0.085, 0.28, 0.085, -0.14, 0),
-    thighL: box(0.15, 0.44, 0.15, -0.22, 0),
-    shinL: box(0.13, 0.40, 0.13, -0.20, 0),
-    footL: box(0.13, 0.09, 0.26, -0.015, 0.07),
-    thighR: box(0.15, 0.44, 0.15, -0.22, 0),
-    shinR: box(0.13, 0.40, 0.13, -0.20, 0),
-    footR: box(0.13, 0.09, 0.26, -0.015, 0.07)
+    pelvis: pelvis, torso: torso, neck: neck, head: head, hair: hair,
+    uarmL: uarm, farmL: farm, uarmR: uarm, farmR: farm,
+    thighL: thigh, shinL: shin, footL: foot,
+    thighR: thigh, shinR: shin, footR: foot,
+    collar: collar, cuffL: cuff, cuffR: cuff
   };
 }
-const RIG_PARTS = ['pelvis', 'torso', 'head', 'uarmL', 'farmL', 'uarmR', 'farmR',
-  'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
+const RIG_PARTS = ['pelvis', 'torso', 'neck', 'head', 'hair', 'uarmL', 'farmL', 'uarmR', 'farmR',
+  'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR', 'collar', 'cuffL', 'cuffR'];
 
 function makeRigTree(THREE) {
   const o = () => new THREE.Object3D();
   const root = o();
   const pelvis = o(); pelvis.position.y = 0.98; root.add(pelvis);
   const torso = o(); torso.position.y = 0.10; pelvis.add(torso);
-  const head = o(); head.position.y = 0.58; torso.add(head);
-  const shL = o(); shL.position.set(0.185, 0.46, 0); torso.add(shL);
+  const neck = o(); neck.position.y = 0.50; torso.add(neck);
+  const head = o(); head.position.y = 0.11; neck.add(head);
+  const collar = o(); collar.position.y = 0.49; torso.add(collar);
+  const shL = o(); shL.position.set(0.172, 0.44, 0); torso.add(shL);
   const elL = o(); elL.position.y = -0.30; shL.add(elL);
-  const shR = o(); shR.position.set(-0.185, 0.46, 0); torso.add(shR);
+  const cuffL = o(); cuffL.position.y = -0.29; shL.add(cuffL);
+  const shR = o(); shR.position.set(-0.172, 0.44, 0); torso.add(shR);
   const elR = o(); elR.position.y = -0.30; shR.add(elR);
+  const cuffR = o(); cuffR.position.y = -0.29; shR.add(cuffR);
   const hipL = o(); hipL.position.set(0.105, -0.08, 0); pelvis.add(hipL);
   const knL = o(); knL.position.y = -0.44; hipL.add(knL);
   const anL = o(); anL.position.y = -0.40; knL.add(anL);
@@ -275,8 +398,8 @@ function makeRigTree(THREE) {
   const knR = o(); knR.position.y = -0.44; hipR.add(knR);
   const anR = o(); anR.position.y = -0.40; knR.add(anR);
   return {
-    root: root, pelvis: pelvis, torso: torso, head: head,
-    uarmL: shL, farmL: elL, uarmR: shR, farmR: elR,
+    root: root, pelvis: pelvis, torso: torso, neck: neck, head: head, collar: collar,
+    uarmL: shL, farmL: elL, uarmR: shR, farmR: elR, cuffL: cuffL, cuffR: cuffR,
     thighL: hipL, shinL: knL, footL: anL, thighR: hipR, shinR: knR, footR: anR
   };
 }
@@ -383,6 +506,9 @@ function initGL() {
   }
   rigs = [];
   for (let i = 0; i < RIG_N; i++) rigs.push(makeRigTree(THREE));
+
+  R3.numbers = buildNumbers(THREE);
+  scene.add(R3.numbers.mesh);
 
   R3.heroHead = new THREE.Mesh(new THREE.SphereGeometry(0.122, 26, 18),
     new THREE.MeshLambertMaterial({ map: faceTexture(THREE) }));
@@ -525,17 +651,21 @@ function kitColors(THREE) {
     kit: [new THREE.Color(G.teams[0].kit), new THREE.Color(G.teams[1].kit)],
     gk: [new THREE.Color(0xf59e0b), new THREE.Color(0x22d3ee)],
     shorts: [new THREE.Color(G.teams[0].kit2), new THREE.Color(G.teams[1].kit2)],
-    sock: [new THREE.Color(G.teams[0].kit), new THREE.Color(G.teams[1].kit)]
+    sock: [new THREE.Color(G.teams[0].kit), new THREE.Color(G.teams[1].kit)],
+    trim: [new THREE.Color(G.teams[0].kit2), new THREE.Color(G.teams[1].kit2)]
   };
   return R3._kits;
 }
 
 function partColor(THREE, name, p, kits) {
   const t = p.team;
-  if (name === 'head' || name === 'farmL' || name === 'farmR') return R3._skins[p.idx % R3._skins.length];
+  const hi = p.idx % R3._hairs.length;
+  if (name === 'head' || name === 'neck' || name === 'farmL' || name === 'farmR') return R3._skins[p.idx % R3._skins.length];
+  if (name === 'hair') return R3._hairs[hi];
   if (name === 'pelvis' || name === 'thighL' || name === 'thighR') return kits.shorts[t];
   if (name === 'shinL' || name === 'shinR') return kits.sock[t];
-  if (name === 'footL' || name === 'footR') return R3._boot;
+  if (name === 'footL' || name === 'footR') return R3._boots[hi % R3._boots.length];
+  if (name === 'collar' || name === 'cuffL' || name === 'cuffR') return kits.trim[t];
   return p.isGK ? kits.gk[t] : kits.kit[t];
 }
 
@@ -595,7 +725,8 @@ function syncPlayers(dt, now) {
   const kits = kitColors(THREE);
   if (!R3._skins) {
     R3._skins = SKIN.map(c => new THREE.Color(c));
-    R3._boot = new THREE.Color(0x111827);
+    R3._hairs = [0x1b1310, 0x2b1d15, 0x3d2a1c, 0x120d0a, 0x5a3a22, 0x8a6a45, 0x2f2118].map(c => new THREE.Color(c));
+    R3._boots = [0xf8fafc, 0x111827, 0xf8fafc, 0xd62839, 0x111827].map(c => new THREE.Color(c));
   }
   const n = Math.min(RIG_N, G.players.length);
   for (const name of RIG_PARTS) if (rigIM[name].count !== n) rigIM[name].count = n;
@@ -618,7 +749,7 @@ function syncPlayers(dt, now) {
     }
     for (const name of RIG_PARTS) {
       const im = rigIM[name];
-      if (name === 'head' && isHero) {
+      if ((name === 'head' || name === 'hair') && isHero) {
         d3.position.set(0, -80, 0); d3.rotation.set(0, 0, 0); d3.scale.set(0.001, 0.001, 0.001);
         d3.updateMatrix();
         im.setMatrixAt(i, d3.matrix);
@@ -652,6 +783,7 @@ function syncPlayers(dt, now) {
     if (im.instanceColor) im.instanceColor.needsUpdate = true;
   }
   if (!heroPlaced && R3.heroHead) R3.heroHead.visible = false;
+  syncNumbers();
   faceIM.instanceMatrix.needsUpdate = true;
   faceIM.visible = R3.view === 'top';
   shadowIM.instanceMatrix.needsUpdate = true;
