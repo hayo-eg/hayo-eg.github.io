@@ -289,7 +289,7 @@ function drawHUD(ctx) {
   let k = 0;
   for (const T of G.teams) {
     if (T.human == null || !T.ctrl) continue;
-    const bwid = 110 * sc, x = T.i === 0 ? 10 : W - 10 - bwid, y = (T.i === 0 && R.touch) ? 58 : 10;
+    const bwid = 110 * sc, x = T.i === 0 ? 10 : W - 10 - bwid, y = 58;
     ctx.fillStyle = 'rgba(8,12,24,0.8)'; ctx.beginPath(); ctx.roundRect(x - 4, y - 2, bwid + 8, 40 * sc, 8); ctx.fill();
     ctx.fillStyle = '#cbd5e1'; ctx.font = 'bold ' + 11 * sc + 'px Tahoma, Arial'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
     ctx.fillText('P' + (T.human + 1) + ' #' + T.ctrl.num + ' ' + T.ctrl.name, x, y + 1);
@@ -318,7 +318,17 @@ function drawHUD(ctx) {
     if (bn.sub) { ctx.font = 'bold ' + (big ? 22 : 14) * sc + 'px Tahoma, Arial'; ctx.fillText(bn.sub, W / 2, y + (big ? 34 : 14) * sc); }
     ctx.restore();
   }
-  // possession-shy offside warning: when a human holds a ball and a mate is offside-positioned
+  // hint for a human taker waiting at a restart
+  if (G.restart && (G.phase === 'dead' || G.phase === 'kickoff')) {
+    const rs = G.restart, Tt = G.teams[rs.team];
+    if (Tt.human != null && Tt.ctrl === rs.taker && !(G.banner && G.banner.t > 0.3)) {
+      const names = { kickoff: 'ضربة البداية', throwin: 'رمية تماس', corner: 'ركنية', goalkick: 'ركلة مرمى', freekick: 'ركلة حرة', penalty: 'ركلة جزاء' };
+      const msg = (names[rs.type] || '') + (rs.type === 'penalty' ? ': وجّه يمين/يسار واضغط تسديد' : ': وجّه واضغط تمرير أو تسديد');
+      ctx.save(); ctx.font = 'bold ' + 15 * sc + 'px Tahoma, Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const tw = ctx.measureText(msg).width + 28; ctx.fillStyle = 'rgba(8,12,24,0.8)'; ctx.beginPath(); ctx.roundRect(W / 2 - tw / 2, H * 0.74, tw, 30 * sc, 10); ctx.fill();
+      ctx.fillStyle = '#facc15'; ctx.fillText(msg, W / 2, H * 0.74 + 15 * sc); ctx.restore();
+    }
+  }
   ctx.textBaseline = 'alphabetic';
 }
 

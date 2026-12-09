@@ -154,7 +154,7 @@ function carrierAI(p, dt) {
     p.decide = diff.react * rnd(0.7, 1.3);
     const toGoal = dirToward(p.x, p.y, gx, P.MID);
     // 1. shoot
-    const shootChance = distG < 230 ? 0.9 : distG < 460 ? 0.55 : distG < 640 ? 0.18 * (p.shot / 80) : 0;
+    const shootChance = distG < 230 ? 0.8 : distG < 460 ? 0.38 : distG < 600 ? 0.08 * (p.shot / 80) : 0;
     if (shootChance > 0 && Math.random() < shootChance && (nd > 24 || distG < 260)) {
       const aimY = (Math.random() < 0.5 ? -1 : 1) * rnd(0.25, 0.8);
       kickBall(p, 'shoot', toGoal[0], aimY, rnd(0.6, 0.95), Math.random() < 0.3 && distG > 350 ? (aimY > 0 ? 1 : -1) : 0); return null;
@@ -230,7 +230,7 @@ function gkAI(p, dt) {
       if (tt < 1.4) {
         const yy = clamp(b.y + b.vy * tt, P.MID - P.goalHalf - 15, P.MID + P.goalHalf + 15);
         // add reaction error
-        if (p.diveT <= 0) { p.diveY = yy + gauss() * (1.2 - lvl) * 22; p.diveX = gx + d * 8; if (tt < 0.42 + 0.2 * lvl) p.diveT = 0.5; }
+        if (p.diveT <= 0 || tt < 0.5) { p.diveY = yy + gauss() * (1.15 - lvl) * 14; p.diveX = gx + d * 8; p.diveT = Math.max(p.diveT, 0.35); }
       }
     }
   }
@@ -310,11 +310,11 @@ function aiIntent(p, dt) {
     if (p.grp !== 'def') {
       const line = secondLastDefenderX(p.team);
       p.runT -= dt;
-      if (p.runT <= 0) { p.runT = rnd(1.5, 3.5); p.runX = rnd(80, 260) * (p.grp === 'atk' ? 1.2 : 0.7); p.runY = rnd(-120, 120); }
+      if (p.runT <= 0) { p.runT = rnd(1.5, 3.5); p.risk = Math.random() < 0.15; p.runX = rnd(80, 260) * (p.grp === 'atk' ? 1.2 : 0.7); p.runY = rnd(-120, 120); }
       tx = Math.min(tx + d * p.runX, 1e9); ty += p.runY;
       // stay onside
       const lim = (line - 14) * d; // limit in attacker frame
-      if (tx * d > line - 12 && (b.owner ? b.owner.x * d < line : true)) tx = (line - 14) * d;
+      if (!p.risk && tx * d > line - 12 && (b.owner ? b.owner.x * d < line : true)) tx = (line - 14) * d;
       tx = clamp(tx, 40, P.L - 40);
     }
     goTo(tx, clamp(ty, 40, P.W - 40), true);
@@ -334,7 +334,7 @@ function aiIntent(p, dt) {
       p.pressTackle = rnd(0.5, 1.2) / (0.4 + diff.tackle);
       const behind = Math.cos(p.face) * Math.cos(carrier.face) + Math.sin(p.face) * Math.sin(carrier.face);
       const humanSide = T.human != null;
-      if (Math.random() < (humanSide ? 0.25 : 0.2 + diff.tackle * 0.35) && (behind < 0.4 || Math.random() < 0.15)) doTackle(p);
+      if (Math.random() < (humanSide ? 0.3 : 0.3 + diff.tackle * 0.4) && (behind < 0.4 || Math.random() < 0.3)) doTackle(p);
     }
     return out;
   }

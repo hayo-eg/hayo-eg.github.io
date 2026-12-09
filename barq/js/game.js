@@ -186,9 +186,9 @@ function kickBall(p, type, ix, iy, charge, curl) {
       const dd = dirToward(p.x, p.y, tx, ty); dx = dd[0]; dy = dd[1];
     }
     pw = clamp(charge, 0.12, 1);
-    const sigma = (0.02 + 0.07 * pw * pw) * (1.35 - p.shot / 100) * (human ? 1 : ai.aim) * (1 + fatigue * 0.8) * (1 + press * 0.5);
+    const sigma = (0.04 + 0.085 * pw * pw) * (1.4 - p.shot / 100) * (human ? 1 : ai.aim) * (1 + fatigue * 0.8) * (1 + press * 0.5);
     const ang = Math.atan2(dy, dx) + gauss() * sigma * (isPen ? 0.6 : 1);
-    const sp = (620 + 900 * pw) * (0.88 + p.shot / 100 * 0.24);
+    const sp = (480 + 640 * pw) * (0.9 + p.shot / 100 * 0.2);
     vx = Math.cos(ang) * sp; vy = Math.sin(ang) * sp;
     vz = 40 + pw * 130 + gauss() * 30 * (0.4 + pw);
     if (cosG < 0.45) vz *= 0.6;
@@ -290,7 +290,7 @@ function resolveTackle(p) {
       const speed = hyp(p.vx, p.vy);
       let win = 0.45 + (p.defn - 70) / 150 + (c.dashing ? -0.1 : 0.0) - (c.stamina < 25 ? -0.15 : 0);
       if (G.teams[p.team].ctrl !== p) win = win * 0.6 + 0.2 * G.diff.tackle;
-      let foulP = 0.12 + (behind > 0.4 ? 0.5 : 0) + (speed > 230 ? 0.1 : 0);
+      let foulP = 0.2 + (behind > 0.4 ? 0.5 : 0) + (speed > 230 ? 0.1 : 0);
       if (G.teams[p.team].ctrl !== p) foulP *= (1.25 - G.diff.tackle * 0.5);
       const r = Math.random();
       if (r < win && !(Math.random() < foulP * 0.5 && behind > 0.4)) {
@@ -569,7 +569,7 @@ function stepPickups() {
     if (dist < reach && b.z < 70 && gk.cool <= 0 && (b.shotBy != null && b.shotBy !== gk.team || sp < 250)) {
       if (sp < 250) { b.owner = gk; b.last = gk; b.vz = 0; b.z = 0; b.shotBy = null; b.target = null; gk.hold = 1.4; takeBallHuman(gk); return; }
       const lvl = gk.team === 0 && G.teams[0].human == null ? G.diff.gk : (G.teams[gk.team].human != null ? 0.85 : G.diff.gk);
-      const p = clamp(0.88 - sp / 2200 + (lvl - 0.8) * 0.3 - (dist / reach) * 0.25, 0.1, 0.95);
+      const p = clamp(1.15 - sp / 1700 + (lvl - 0.8) * 0.3 - (dist / reach) * 0.25, 0.25, 0.97);
       if (Math.random() < p) {
         SFX.save(); boost(0.7); G.stats[gk.team];
         if (Math.random() < 0.55 && sp < 1000) { b.owner = gk; b.last = gk; b.vx = b.vy = b.vz = 0; b.z = 0; gk.hold = 1.2; b.shotBy = null; takeBallHuman(gk); say('تصدٍ رائع!', '', 'info', 1); }
@@ -595,9 +595,9 @@ function stepPickups() {
   if (best) {
     const p = best;
     const isTeammate = b.last && b.last.team === p.team;
-    if (sp > 620 && b.target !== p && Math.random() < 0.3 && !isTeammate) {
+    if (sp > 420 && b.target !== p && !isTeammate && Math.random() < (b.shotBy != null ? 0.62 : 0.3)) {
       // deflection
-      b.vx *= -0.3 + rnd(-0.2, 0.2); b.vy = b.vy * 0.4 + rnd(-120, 120); b.last = p; p.cool = 0.3; SFX.bounce(200); G.offside = null; b.target = null; return;
+      b.vx *= -0.3 + rnd(-0.2, 0.2); b.vy = b.vy * 0.4 + rnd(-120, 120); b.last = p; p.cool = 0.3; b.shotBy = null; SFX.bounce(200); G.offside = null; b.target = null; return;
     }
     takeBall(p);
   }
