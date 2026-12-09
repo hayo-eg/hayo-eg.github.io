@@ -716,7 +716,10 @@ function poseRig(rig, p, dt, now) {
   if (p.isGK) {
     const dt0 = Math.max(0, p.diveT || 0);
     const diving = dt0 > 0.0001;
-    const diveP = diving ? 1 - dt0 / 0.7 : 0;
+    // the sim starts a dive at 0.7 s on penalties and 0.35 s in open play, so
+    // normalise against the dive that is actually running
+    if (diving) p._diveMax = Math.max(p._diveMax || 0.35, dt0); else p._diveMax = 0.35;
+    const diveP = diving ? 1 - dt0 / p._diveMax : 0;
     const hold = Math.max(0, p.hold || 0);
     // extension comes in fast (first third of the dive), then holds
     const diveOut = diving ? Math.min(1, diveP / 0.33) : 0;
