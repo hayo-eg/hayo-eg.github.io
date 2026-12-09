@@ -6,7 +6,7 @@
 const R3 = {
   touch: false, vw: 800, vh: 450, dpr: 1, ready: false,
   renderer: null, scene: null, cam: null,
-  cx: 0, cz: 0, viewH: 31, stress: false,
+  cx: 0, cz: 0, viewH: 26, stress: false,
   perf: { fps: 0, ms: 0, low: 0, calls: 0, tris: 0 },
   _t: [], _last: 0, _hudT: 0, _hud: null, _perfEl: null, _kits: null, _kitKey: ''
 };
