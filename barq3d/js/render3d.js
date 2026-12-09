@@ -737,8 +737,10 @@ function poseRig(rig, p, dt, now) {
       rig.torso.rotation.x = -0.18 * diveOut;
       rig.torso.rotation.y = 0;
       rig.head.rotation.x = 0.30 * diveOut;
-      gkRoll = 1.45 * diveOut;
-      gkLift = -0.34 * diveOut;
+      gkRoll = 1.32 * diveOut;
+      // the roll pivots at the feet, so the body must ride above the grass or it
+      // ends up under the pitch plane and disappears
+      gkLift = 0.16 * diveOut;
     } else if (hold > 0) {
       // caught it: ball to the chest, wind up, then throw it out
       const rel = hold <= 0.62 ? Math.min(1, (0.62 - hold) / 0.28) : 0;
