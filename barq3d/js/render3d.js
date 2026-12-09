@@ -129,6 +129,106 @@ function crowdTexture(THREE) {
   return t;
 }
 
+
+function faceTexture(THREE) {
+  const S = 512, c = mk2d(S, S), g = c.getContext('2d');
+  const rnd2 = (a, b) => a + Math.random() * (b - a);
+  // skin base with vertical light falloff
+  const base = g.createLinearGradient(0, 0, 0, S);
+  base.addColorStop(0, '#8a5a3b'); base.addColorStop(0.28, '#c98f66');
+  base.addColorStop(0.55, '#d9a077'); base.addColorStop(0.78, '#b97f57'); base.addColorStop(1, '#7d5033');
+  g.fillStyle = base; g.fillRect(0, 0, S, S);
+  // skin grain
+  for (let i = 0; i < 14000; i++) {
+    const x = Math.random() * S, y = Math.random() * S;
+    g.fillStyle = Math.random() < 0.5 ? 'rgba(255,225,200,0.045)' : 'rgba(90,50,30,0.05)';
+    g.fillRect(x, y, 1.6, 1.6);
+  }
+  // face is centred on u=0.5, v about 0.52 (canvas y about 0.48S)
+  const cx = S * 0.5, cy = S * 0.50, fw = S * 0.20, fh = S * 0.26;
+  // cheek light
+  for (const sx of [-1, 1]) {
+    const rg = g.createRadialGradient(cx + sx * fw * 0.62, cy + fh * 0.18, 2, cx + sx * fw * 0.62, cy + fh * 0.18, fw * 0.75);
+    rg.addColorStop(0, 'rgba(226,150,120,0.30)'); rg.addColorStop(1, 'rgba(226,150,120,0)');
+    g.fillStyle = rg; g.beginPath(); g.arc(cx + sx * fw * 0.62, cy + fh * 0.18, fw * 0.75, 0, 6.3); g.fill();
+  }
+  // brow ridge shadow
+  const bs = g.createLinearGradient(0, cy - fh * 0.42, 0, cy - fh * 0.16);
+  bs.addColorStop(0, 'rgba(70,40,25,0.45)'); bs.addColorStop(1, 'rgba(70,40,25,0)');
+  g.fillStyle = bs; g.fillRect(cx - fw, cy - fh * 0.42, fw * 2, fh * 0.3);
+  // eyes
+  for (const sx of [-1, 1]) {
+    const ex = cx + sx * fw * 0.42, ey = cy - fh * 0.10;
+    g.save();
+    g.beginPath(); g.ellipse(ex, ey, fw * 0.26, fh * 0.13, 0, 0, 6.3); g.clip();
+    g.fillStyle = '#efe6dd'; g.fillRect(ex - fw * 0.3, ey - fh * 0.2, fw * 0.6, fh * 0.4);
+    const ir = g.createRadialGradient(ex, ey, 1, ex, ey, fw * 0.13);
+    ir.addColorStop(0, '#4a2c15'); ir.addColorStop(0.6, '#2d1a0c'); ir.addColorStop(1, '#16100a');
+    g.fillStyle = ir; g.beginPath(); g.arc(ex, ey, fw * 0.13, 0, 6.3); g.fill();
+    g.fillStyle = '#0a0705'; g.beginPath(); g.arc(ex, ey, fw * 0.055, 0, 6.3); g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.85)'; g.beginPath(); g.arc(ex - fw * 0.04, ey - fh * 0.03, fw * 0.022, 0, 6.3); g.fill();
+    g.restore();
+    // lash line + shadow above the lid
+    g.strokeStyle = 'rgba(35,20,12,0.75)'; g.lineWidth = 2.2;
+    g.beginPath(); g.ellipse(ex, ey, fw * 0.26, fh * 0.13, 0, Math.PI * 1.05, Math.PI * 1.95); g.stroke();
+    g.strokeStyle = 'rgba(60,35,20,0.35)'; g.lineWidth = 3;
+    g.beginPath(); g.ellipse(ex, ey + fh * 0.02, fw * 0.28, fh * 0.16, 0, Math.PI * 1.02, Math.PI * 1.98); g.stroke();
+    // eyebrow
+    g.strokeStyle = 'rgba(38,24,16,0.9)'; g.lineWidth = 7; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(ex - fw * 0.26, ey - fh * 0.26); g.quadraticCurveTo(ex, ey - fh * 0.38, ex + fw * 0.26, ey - fh * 0.24); g.stroke();
+  }
+  // nose: side shadows + tip highlight + nostrils
+  const nx = cx, ny = cy + fh * 0.12;
+  const ns = g.createLinearGradient(nx - fw * 0.16, 0, nx + fw * 0.16, 0);
+  ns.addColorStop(0, 'rgba(120,70,45,0.35)'); ns.addColorStop(0.5, 'rgba(255,235,215,0.16)'); ns.addColorStop(1, 'rgba(120,70,45,0.35)');
+  g.fillStyle = ns; g.fillRect(nx - fw * 0.16, ny - fh * 0.22, fw * 0.32, fh * 0.3);
+  g.fillStyle = 'rgba(90,50,32,0.55)';
+  for (const sx of [-1, 1]) { g.beginPath(); g.ellipse(nx + sx * fw * 0.09, ny + fh * 0.09, fw * 0.045, fh * 0.022, 0, 0, 6.3); g.fill(); }
+  const tg = g.createRadialGradient(nx, ny + fh * 0.02, 1, nx, ny + fh * 0.02, fw * 0.12);
+  tg.addColorStop(0, 'rgba(255,240,220,0.35)'); tg.addColorStop(1, 'rgba(255,240,220,0)');
+  g.fillStyle = tg; g.beginPath(); g.arc(nx, ny + fh * 0.02, fw * 0.12, 0, 6.3); g.fill();
+  // mouth
+  const my = cy + fh * 0.44;
+  g.strokeStyle = 'rgba(95,45,40,0.85)'; g.lineWidth = 3.5;
+  g.beginPath(); g.moveTo(cx - fw * 0.24, my); g.quadraticCurveTo(cx, my + fh * 0.045, cx + fw * 0.24, my); g.stroke();
+  g.fillStyle = 'rgba(150,80,70,0.30)';
+  g.beginPath(); g.ellipse(cx, my - fh * 0.035, fw * 0.22, fh * 0.035, 0, 0, 6.3); g.fill();
+  // jaw + stubble
+  const jg = g.createRadialGradient(cx, cy + fh * 0.55, fw * 0.3, cx, cy + fh * 0.55, fw * 1.1);
+  jg.addColorStop(0, 'rgba(40,28,20,0.22)'); jg.addColorStop(1, 'rgba(40,28,20,0)');
+  g.fillStyle = jg; g.beginPath(); g.arc(cx, cy + fh * 0.55, fw * 1.1, 0, 6.3); g.fill();
+  for (let i = 0; i < 2200; i++) {
+    const a = rnd2(0, Math.PI * 2), r = rnd2(fw * 0.35, fw * 1.0);
+    const x = cx + Math.cos(a) * r, y = cy + fh * 0.62 + Math.sin(a) * r * 0.55;
+    if (y < cy + fh * 0.30) continue;
+    g.fillStyle = 'rgba(30,22,16,0.16)'; g.fillRect(x, y, 1.2, 1.2);
+  }
+  // hair: crown + sides, canvas top = head top
+  g.fillStyle = '#241811';
+  g.beginPath();
+  g.moveTo(0, 0); g.lineTo(S, 0); g.lineTo(S, cy - fh * 0.62);
+  g.quadraticCurveTo(cx + fw * 0.9, cy - fh * 0.78, cx, cy - fh * 0.72);
+  g.quadraticCurveTo(cx - fw * 0.9, cy - fh * 0.78, 0, cy - fh * 0.62);
+  g.closePath(); g.fill();
+  // side hair in front of the ears
+  for (const sx of [-1, 1]) {
+    g.fillStyle = 'rgba(36,24,17,0.95)';
+    g.beginPath();
+    g.ellipse(cx + sx * fw * 1.06, cy - fh * 0.05, fw * 0.20, fh * 0.42, 0, 0, 6.3);
+    g.fill();
+  }
+  // ears
+  for (const sx of [-1, 1]) {
+    g.fillStyle = '#c98a62';
+    g.beginPath(); g.ellipse(cx + sx * fw * 1.02, cy + fh * 0.02, fw * 0.13, fh * 0.20, 0, 0, 6.3); g.fill();
+    g.strokeStyle = 'rgba(120,70,45,0.5)'; g.lineWidth = 2;
+    g.beginPath(); g.ellipse(cx + sx * fw * 1.02, cy + fh * 0.02, fw * 0.07, fh * 0.13, 0, 0, 6.3); g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 /* ---------------- rig: 13 rigid parts, one InstancedMesh each ---------------- */
 const RIG_N = 24;
 const SKIN = [0xe0ac69, 0xc68642, 0x8d5524, 0xf1c27d, 0xa9714b, 0xd9a06a];
@@ -140,13 +240,13 @@ function rigGeometries(THREE) {
     return g;
   };
   return {
-    pelvis: box(0.34, 0.26, 0.22, 0, 0),
-    torso: box(0.36, 0.52, 0.22, 0.26, 0),
+    pelvis: box(0.30, 0.26, 0.20, 0, 0),
+    torso: box(0.30, 0.52, 0.20, 0.26, 0),
     head: new THREE.SphereGeometry(0.115, 8, 6),
-    uarmL: box(0.10, 0.30, 0.10, -0.15, 0),
-    farmL: box(0.09, 0.28, 0.09, -0.14, 0),
-    uarmR: box(0.10, 0.30, 0.10, -0.15, 0),
-    farmR: box(0.09, 0.28, 0.09, -0.14, 0),
+    uarmL: box(0.095, 0.30, 0.095, -0.15, 0),
+    farmL: box(0.085, 0.28, 0.085, -0.14, 0),
+    uarmR: box(0.095, 0.30, 0.095, -0.15, 0),
+    farmR: box(0.085, 0.28, 0.085, -0.14, 0),
     thighL: box(0.15, 0.44, 0.15, -0.22, 0),
     shinL: box(0.13, 0.40, 0.13, -0.20, 0),
     footL: box(0.13, 0.09, 0.26, -0.015, 0.07),
@@ -164,9 +264,9 @@ function makeRigTree(THREE) {
   const pelvis = o(); pelvis.position.y = 0.98; root.add(pelvis);
   const torso = o(); torso.position.y = 0.10; pelvis.add(torso);
   const head = o(); head.position.y = 0.58; torso.add(head);
-  const shL = o(); shL.position.set(0.21, 0.46, 0); torso.add(shL);
+  const shL = o(); shL.position.set(0.185, 0.46, 0); torso.add(shL);
   const elL = o(); elL.position.y = -0.30; shL.add(elL);
-  const shR = o(); shR.position.set(-0.21, 0.46, 0); torso.add(shR);
+  const shR = o(); shR.position.set(-0.185, 0.46, 0); torso.add(shR);
   const elR = o(); elR.position.y = -0.30; shR.add(elR);
   const hipL = o(); hipL.position.set(0.105, -0.08, 0); pelvis.add(hipL);
   const knL = o(); knL.position.y = -0.44; hipL.add(knL);
@@ -283,6 +383,11 @@ function initGL() {
   }
   rigs = [];
   for (let i = 0; i < RIG_N; i++) rigs.push(makeRigTree(THREE));
+
+  R3.heroHead = new THREE.Mesh(new THREE.SphereGeometry(0.122, 26, 18),
+    new THREE.MeshLambertMaterial({ map: faceTexture(THREE) }));
+  R3.heroHead.visible = false;
+  scene.add(R3.heroHead);
 
   const coneGeo = new THREE.ConeGeometry(0.13, 0.34, 6).rotateX(Math.PI / 2);
   faceIM = new THREE.InstancedMesh(coneGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 }), RIG_N);
@@ -420,7 +525,7 @@ function kitColors(THREE) {
     kit: [new THREE.Color(G.teams[0].kit), new THREE.Color(G.teams[1].kit)],
     gk: [new THREE.Color(0xf59e0b), new THREE.Color(0x22d3ee)],
     shorts: [new THREE.Color(G.teams[0].kit2), new THREE.Color(G.teams[1].kit2)],
-    sock: [new THREE.Color(G.teams[0].kit2), new THREE.Color(G.teams[1].kit2)]
+    sock: [new THREE.Color(G.teams[0].kit), new THREE.Color(G.teams[1].kit)]
   };
   return R3._kits;
 }
@@ -460,8 +565,8 @@ function poseRig(rig, p, dt, now) {
   const asw = Math.sin(ph + Math.PI) * 0.6 * runW;
   rig.uarmL.rotation.x = asw - 0.1;
   rig.uarmR.rotation.x = -asw - 0.1 - 0.3 * kickW;
-  rig.uarmL.rotation.z = -0.12 - 2.1 * celebW;
-  rig.uarmR.rotation.z = 0.12 + 2.1 * celebW;
+  rig.uarmL.rotation.z = -0.18 - 2.1 * celebW;
+  rig.uarmR.rotation.z = 0.18 + 2.1 * celebW;
   rig.farmL.rotation.x = -0.45 - 0.5 * runW;
   rig.farmR.rotation.x = -0.45 - 0.5 * runW - 0.2 * kickW;
 
@@ -497,9 +602,13 @@ function syncPlayers(dt, now) {
   if (faceIM.count !== n) faceIM.count = n;
   if (shadowIM.count !== n) shadowIM.count = n;
 
+  const T0 = G.teams && G.teams[0];
+  const heroP = (T0 && T0.ctrl) || G.players[10] || null;
+  let heroPlaced = false;
   for (let i = 0; i < n; i++) {
     const p = G.players[i];
     const rig = rigs[i];
+    const isHero = p === heroP && !p.red;
     if (p.red) {
       rig.root.position.set(WX(p.x), -50, WZ(p.y));
       rig.root.quaternion.setFromAxisAngle(upV, 0);
@@ -509,8 +618,20 @@ function syncPlayers(dt, now) {
     }
     for (const name of RIG_PARTS) {
       const im = rigIM[name];
-      im.setMatrixAt(i, rig[name].matrixWorld);
+      if (name === 'head' && isHero) {
+        d3.position.set(0, -80, 0); d3.rotation.set(0, 0, 0); d3.scale.set(0.001, 0.001, 0.001);
+        d3.updateMatrix();
+        im.setMatrixAt(i, d3.matrix);
+      } else {
+        im.setMatrixAt(i, rig[name].matrixWorld);
+      }
       im.setColorAt(i, partColor(THREE, name, p, kits));
+    }
+    if (isHero && R3.heroHead) {
+      rig.head.matrixWorld.decompose(R3.heroHead.position, R3.heroHead.quaternion, v3a);
+      R3.heroHead.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(upV, Math.PI));
+      R3.heroHead.visible = true;
+      heroPlaced = true;
     }
     // facing arrow (top-down readability)
     const yaw = Math.atan2(Math.cos(p.face), Math.sin(p.face));
@@ -530,6 +651,7 @@ function syncPlayers(dt, now) {
     im.instanceMatrix.needsUpdate = true;
     if (im.instanceColor) im.instanceColor.needsUpdate = true;
   }
+  if (!heroPlaced && R3.heroHead) R3.heroHead.visible = false;
   faceIM.instanceMatrix.needsUpdate = true;
   faceIM.visible = R3.view === 'top';
   shadowIM.instanceMatrix.needsUpdate = true;
