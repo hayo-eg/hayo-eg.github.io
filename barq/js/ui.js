@@ -184,13 +184,14 @@ window.addEventListener('DOMContentLoaded', () => {
   setupTouch(); checkRotate();
   requestAnimationFrame(loop);
 });
-function checkRotate() { $('rotate').classList.toggle('need', UI.touch && innerHeight > innerWidth); }
+function isPortrait() { return innerHeight > innerWidth && innerWidth < 900; }
+function checkRotate() { $('rotate').classList.toggle('need', isPortrait()); }
 
 let last = 0;
 function loop(ts) {
   const dt = Math.min(0.05, (ts - last) / 1000 || 0.016); last = ts;
   if (UI.playing && G.ball) {
-    const portrait = UI.touch && innerHeight > innerWidth;
+    const portrait = isPortrait();
     if (!portrait) for (let i = 0; i < (UI.speed || 1); i++) stepMatch(dt);
     updateCamera(dt); render(); updateTouchLabels();
     if (G.phase === 'full' && G.phaseT > 3.2 && !UI.endShown) showEnd();

@@ -74,5 +74,11 @@ label{display:block;margin:9px 0 4px;color:#94a3b8;font-size:12px}
  .tb{font-size:11px}
 }
 @media (max-width:700px){.grid{grid-template-columns:1fr}}
-@media (orientation:portrait) and (pointer:coarse){#rotate.need{display:flex}}
+
 @media (max-height:430px){.stats td{padding:2px 6px;font-size:12px}.endscore{margin:0}.endscore b{font-size:30px}.endscore{font-size:18px}.stats{margin:2px 0}.row{margin-top:4px}.bar2{margin-top:1px}}
+
+#rotate{position:fixed;inset:0;z-index:1000;display:none;align-items:center;justify-content:center;background:#0b1020;text-align:center;touch-action:none;overflow:hidden}
+#rotate.need{display:flex}
+#rotate h2{font-size:34px;margin:10px 0 4px}#rotate p{color:#94a3b8;font-size:17px;margin:0}
+.rph{animation:rot 2.2s ease-in-out infinite}
+@keyframes rot{0%,25%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
