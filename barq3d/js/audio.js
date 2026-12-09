@@ -1,7 +1,28 @@
 /* BARQ FC - generated sound (Web Audio, no files) */
 'use strict';
 const SFX = (() => {
-  let ctx = null, master = null, crowdGain = null, muted = false, noiseBuf = null;
+  let ctx = null, master = null, crowdGain = null, muted = false, noiseBuf = null, crowdSrc = null, crowdFilter = null;
+  function startCrowd() {
+    if (!ctx || crowdSrc) return;
+    const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 600; f.Q.value = 0.5;
+    if (!crowdGain) { crowdGain = ctx.createGain(); crowdGain.gain.value = 0.04; crowdGain.connect(master); }
+    src.connect(f); f.connect(crowdGain); src.start();
+    crowdSrc = src; crowdFilter = f;
+  }
+  // Stop every source and park the audio clock. Called when the page is hidden,
+  // left, or backgrounded, so no loop keeps running behind his back.
+  function suspend() {
+    if (!ctx) return;
+    if (crowdSrc) { try { crowdSrc.stop(); } catch (e) {} try { crowdSrc.disconnect(); } catch (e) {} crowdSrc = null; }
+    if (crowdFilter) { try { crowdFilter.disconnect(); } catch (e) {} crowdFilter = null; }
+    try { if (ctx.state === 'running') ctx.suspend(); } catch (e) {}
+  }
+  function resume() {
+    if (!ctx) return;
+    try { if (ctx.state === 'suspended') ctx.resume(); } catch (e) {}
+    startCrowd();
+  }
   function init() {
     if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -12,10 +33,7 @@ const SFX = (() => {
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     // ambient crowd: looped noise through a band filter
-    const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
-    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 600; f.Q.value = 0.5;
-    crowdGain = ctx.createGain(); crowdGain.gain.value = 0.04;
-    src.connect(f); f.connect(crowdGain); crowdGain.connect(master); src.start();
+    startCrowd();
   }
   function noise(dur, freq, q, vol, type, when) {
     if (!ctx) return;
@@ -49,8 +67,15 @@ const SFX = (() => {
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g); g.connect(master); o.start(t); lfo.start(t); o.stop(t + dur + 0.05); lfo.stop(t + dur + 0.05);
   }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => { if (document.hidden) suspend(); else resume(); });
+    window.addEventListener('pagehide', suspend);
+    window.addEventListener('beforeunload', suspend);
+    window.addEventListener('pageshow', () => { if (!document.hidden) resume(); });
+  }
   return {
-    init,
+    init, suspend, resume,
+    audioState() { return ctx ? ctx.state : 'none'; },
     setMuted(m) { muted = m; if (master) master.gain.value = m ? 0 : 0.8; },
     isMuted() { return muted; },
     whistle(kind) {
