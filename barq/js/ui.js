@@ -20,7 +20,7 @@ function setSeg(id, v) { $(id).querySelectorAll('button').forEach(x => x.classLi
 
 function teamPicker(i) {
   const el = $('tp' + i);
-  el.innerHTML = '<canvas width="128" height="128"></canvas><div class="nm"></div><div class="nav"><button data-d="1">›</button><button data-d="-1">‹</button></div><div class="stat"></div><div class="lab">التشكيلة</div><div class="seg">' + FORM_KEYS.map(f => '<button data-f="' + f + '">' + f + '</button>').join('') + '</div>';
+  el.innerHTML = '<canvas width="128" height="128"></canvas><div class="nm"></div><div class="nav"><button data-d="1">▶</button><button data-d="-1">◀</button></div><div class="stat"></div><div class="lab">التشكيلة</div><div class="seg">' + FORM_KEYS.map(f => '<button data-f="' + f + '">' + f + '</button>').join('') + '</div>';
   el.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return; SFX.init(); SFX.click();
     if (b.dataset.d) { UI.teams[i] = (UI.teams[i] + (+b.dataset.d) + TEAMS.length) % TEAMS.length; }
@@ -63,7 +63,7 @@ function startMatch() {
   initMatch(cfg);
   show(null); $('hudBtns').classList.add('show'); $('touch').classList.toggle('show', UI.touch);
   UI.playing = true; UI.endShown = false;
-  if (UI.touch) { try { const d = document.documentElement; (d.requestFullscreen || d.webkitRequestFullscreen || (() => { })).call(d); screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => { }); } catch (e) { } }
+  if (UI.touch) { try { const d = document.documentElement; const fs = (d.requestFullscreen || d.webkitRequestFullscreen || (() => { })).call(d); if (fs && fs.catch) fs.catch(() => { }); screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => { }); } catch (e) { } }
   resize();
 }
 function mkInput() { return { dx: 0, dy: 0, raw: { pass: false, shoot: false, lob: false, through: false, dash: false, dodge: false, switch: false }, prev: { pass: false, shoot: false, lob: false, through: false, dash: false, dodge: false, switch: false } }; }
@@ -85,7 +85,7 @@ function showEnd() {
   const pa = Math.round(st[0].poss / tp * 100);
   $('endStats').innerHTML = row('الاستحواذ', pa + '%', (100 - pa) + '%', true) + row('التسديدات', st[0].shots, st[1].shots) + row('على المرمى', st[0].on, st[1].on) +
     row('التمريرات', st[0].passes, st[1].passes) + row('الركنيات', st[0].corners, st[1].corners) + row('الأخطاء', st[0].fouls, st[1].fouls) +
-    row('الإنذارات', st[0].yellow + ' 🟨 ' + st[0].red + ' 🟥', st[1].yellow + ' 🟨 ' + st[1].red + ' 🟥') + row('التسلل', st[0].offsides, st[1].offsides);
+    row('الإنذارات', 'صفراء ' + st[0].yellow + ' · حمراء ' + st[0].red, 'صفراء ' + st[1].yellow + ' · حمراء ' + st[1].red) + row('التسلل', st[0].offsides, st[1].offsides);
   overlay('end', true);
 }
 
@@ -191,7 +191,7 @@ function loop(ts) {
   const dt = Math.min(0.05, (ts - last) / 1000 || 0.016); last = ts;
   if (UI.playing && G.ball) {
     const portrait = UI.touch && innerHeight > innerWidth;
-    if (!portrait) stepMatch(dt);
+    if (!portrait) for (let i = 0; i < (UI.speed || 1); i++) stepMatch(dt);
     updateCamera(dt); render(); updateTouchLabels();
     if (G.phase === 'full' && G.phaseT > 3.2 && !UI.endShown) showEnd();
   }

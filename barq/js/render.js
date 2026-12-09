@@ -10,7 +10,7 @@ function resize() {
   cv.style.width = R.vw + 'px'; cv.style.height = R.vh + 'px';
 }
 
-function baseScale() { return Math.max(0.35, Math.min(R.vw / 880, R.vh / (560 * R.TY))) * (G.cam.zoom || 1); }
+function baseScale() { return Math.max(0.35, Math.min(R.vw / 740, R.vh / (480 * R.TY))) * (G.cam.zoom || 1); }
 
 function updateCamera(dt) {
   const b = G.ball, c = G.cam;
@@ -289,7 +289,7 @@ function drawHUD(ctx) {
   let k = 0;
   for (const T of G.teams) {
     if (T.human == null || !T.ctrl) continue;
-    const bwid = 110 * sc, x = T.i === 0 ? 10 : W - 10 - bwid, y = 10 + (T.human === 1 ? 0 : 0);
+    const bwid = 110 * sc, x = T.i === 0 ? 10 : W - 10 - bwid, y = (T.i === 0 && R.touch) ? 58 : 10;
     ctx.fillStyle = 'rgba(8,12,24,0.8)'; ctx.beginPath(); ctx.roundRect(x - 4, y - 2, bwid + 8, 40 * sc, 8); ctx.fill();
     ctx.fillStyle = '#cbd5e1'; ctx.font = 'bold ' + 11 * sc + 'px Tahoma, Arial'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
     ctx.fillText('P' + (T.human + 1) + ' #' + T.ctrl.num + ' ' + T.ctrl.name, x, y + 1);
