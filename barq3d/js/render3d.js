@@ -7,7 +7,7 @@
 
 const R3 = {
   touch: false, vw: 800, vh: 450, dpr: 1, ready: false,
-  renderer: null, scene: null, cam: null, pcam: null, cardMesh: null,
+  renderer: null, scene: null, cam: null, pcam: null, cardMesh: null, _cardRef: null, _cardT: 0,
   cx: 0, cz: 0, viewH: 26, stress: false, view: 'top',
   perf: { fps: 0, ms: 0, low: 0, calls: 0, tris: 0 },
   kicks: null,
@@ -1059,17 +1059,21 @@ function placeRing(idx, x, y, on) {
   ringIM.setMatrixAt(idx, d3.matrix);
 }
 
-function syncCard() {
+function syncCard(dt) {
   if (!cardMesh) return;
   const cs = G.cardShow;
-  if (!cs || !(cs.t > 0)) { cardMesh.visible = false; return; }
-  const life = Math.max(0, Math.min(1, cs.t / 2.6));
-  const y = 1.9 + (1 - life) * 0.5;             // rises as it fades
+  if (!cs) { cardMesh.visible = false; R3._cardRef = null; return; }
+  // the sim keeps cardShow set; the lifetime is tracked here
+  if (cs !== R3._cardRef) { R3._cardRef = cs; R3._cardT = cs.t || 2.6; }
+  R3._cardT -= dt;
+  if (R3._cardT <= 0) { cardMesh.visible = false; return; }
+  const life = Math.max(0, Math.min(1, R3._cardT / 2.6));
+  const y = 1.85 + (1 - life) * 0.45;            // rises as it fades
   cardMesh.position.set(WX(cs.x), y, WZ(cs.y));
   const ac = R3.view === 'broadcast' ? R3.pcam : R3.cam;
   if (ac) cardMesh.quaternion.copy(ac.quaternion);
   cardMesh.material.color.setHex(cs.kind === 'red' ? 0xef4444 : 0xfde047);
-  cardMesh.material.opacity = life > 0.25 ? 0.98 : life * 3.9;
+  cardMesh.material.opacity = life > 0.3 ? 0.98 : life * 3.2;
   cardMesh.visible = true;
 }
 
@@ -1178,7 +1182,7 @@ function render() {
   R3._last = now;
   syncPlayers(dt, now);
   syncBall(dt);
-  syncCard();
+  syncCard(dt);
   syncMarkers();
   syncHud(now);
   R3.renderer.render(R3.scene, (R3.view === 'broadcast' || R3.debugCam) ? R3.pcam : R3.cam);
