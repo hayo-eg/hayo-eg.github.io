@@ -150,6 +150,20 @@ function ballTexture(THREE) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+function cardTexture(THREE, fill) {
+  const W = 96, H = 134, c = mk2d(W, H), g = c.getContext('2d');
+  g.clearRect(0, 0, W, H);
+  const r = 10;
+  g.beginPath();
+  g.moveTo(r, 2); g.lineTo(W - r, 2); g.quadraticCurveTo(W - 2, 2, W - 2, r);
+  g.lineTo(W - 2, H - r); g.quadraticCurveTo(W - 2, H - 2, W - r, H - 2);
+  g.lineTo(r, H - 2); g.quadraticCurveTo(2, H - 2, 2, H - r);
+  g.lineTo(2, r); g.quadraticCurveTo(2, 2, r, 2); g.closePath();
+  g.fillStyle = fill; g.fill();
+  g.lineWidth = 7; g.strokeStyle = '#f8fafc'; g.stroke();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
 function faceTexture(THREE) {
   const S = 512, c = mk2d(S, S), g = c.getContext('2d');
   const rnd2 = (a, b) => a + Math.random() * (b - a);
@@ -627,7 +641,9 @@ function initGL() {
   // referee's card: one small plane, shown above the offender for the length of
   // the sim's cardShow timer. Billboards to whichever camera is live.
   cardMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.7),
-    new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.98 }));
+    new THREE.MeshBasicMaterial({ map: cardTexture(THREE, '#facc15'), side: THREE.DoubleSide, transparent: true, opacity: 0.98 }));
+  cardMesh.userData.texYellow = cardMesh.material.map;
+  cardMesh.userData.texRed = cardTexture(THREE, '#dc2626');
   cardMesh.visible = false;
   scene.add(cardMesh);
   ballShadow = new THREE.Mesh(
@@ -1059,7 +1075,7 @@ function syncCard(dt) {
   cardMesh.position.set(WX(cs.x), y, WZ(cs.y));
   const ac = R3.view === 'broadcast' ? R3.pcam : R3.cam;
   if (ac) cardMesh.quaternion.copy(ac.quaternion);
-  cardMesh.material.color.setHex(cs.kind === 'red' ? 0xef4444 : 0xfde047);
+  cardMesh.material.map = cs.kind === 'red' ? cardMesh.userData.texRed : cardMesh.userData.texYellow;
   cardMesh.material.opacity = life > 0.3 ? 0.98 : life * 3.2;
   cardMesh.visible = true;
 }
