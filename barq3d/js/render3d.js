@@ -33,19 +33,21 @@ function crowdTexture(THREE) {
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const c = cv.getContext('2d');
   const g = c.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, '#0b1220'); g.addColorStop(0.55, '#111a2b'); g.addColorStop(1, '#1a2436');
+  g.addColorStop(0, '#080d16'); g.addColorStop(0.5, '#0d1420'); g.addColorStop(1, '#141d2c');
   c.fillStyle = g; c.fillRect(0, 0, W, H);
-  c.fillStyle = 'rgba(255,255,255,0.06)';
-  for (let x = 0; x < W; x += 64) c.fillRect(x, 0, 3, H);
+  c.fillStyle = 'rgba(255,255,255,0.05)';
+  for (let x = 0; x < W; x += 64) c.fillRect(x, 0, 2, H);
+  c.fillStyle = 'rgba(0,0,0,0.35)';
+  for (let r = 0; r < 13; r++) c.fillRect(0, 6 + r * ((H - 12) / 13), W, 2);
   const shirts = ['#e2e8f0', '#f87171', '#60a5fa', '#fbbf24', '#34d399', '#a78bfa', '#f472b6', '#94a3b8', '#0ea5e9'];
-  const rows = 15, perRow = 34;
+  const rows = 13, perRow = 26;
   for (let r = 0; r < rows; r++) {
     const y = 10 + r * ((H - 16) / rows);
     for (let i = 0; i < perRow; i++) {
       const x = (i + (r % 2 ? 0.5 : 0)) * (W / perRow) + (Math.random() - 0.5) * 3;
       c.fillStyle = shirts[(Math.random() * shirts.length) | 0];
-      c.globalAlpha = 0.55 + Math.random() * 0.45;
-      c.beginPath(); c.arc(x, y, 2.6 + Math.random() * 1.1, 0, Math.PI * 2); c.fill();
+      c.globalAlpha = 0.8 + Math.random() * 0.2;
+      c.beginPath(); c.arc(x, y, 3.6 + Math.random() * 1.4, 0, Math.PI * 2); c.fill();
       c.globalAlpha = 1;
     }
   }
@@ -504,11 +506,11 @@ function initGL() {
       base += 4;
     };
     const X = halfW + 4, Z = halfD + 4;
-    const lenU = (X * 2) / 7;
+    const lenU = (X * 2) / 22;
     quad(-X, -Z, X, -Z, X, -Z - outW, -X, -Z - outW, lenU);
     quad(X, Z, -X, Z, -X, Z + outW, X, Z + outW, lenU);
-    quad(X, -Z, X, Z, X + outW, Z, X + outW, -Z, (Z * 2) / 7);
-    quad(-X, Z, -X, -Z, -X - outW, -Z, -X - outW, Z, (Z * 2) / 7);
+    quad(X, -Z, X, Z, X + outW, Z, X + outW, -Z, (Z * 2) / 14);
+    quad(-X, Z, -X, -Z, -X - outW, -Z, -X - outW, Z, (Z * 2) / 14);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
