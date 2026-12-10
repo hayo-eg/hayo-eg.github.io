@@ -5,19 +5,40 @@ const ctx = { console, Math, Date, setTimeout }; ctx.window = ctx; vm.createCont
 let src = ['data', 'game', 'ai'].map(f => fs.readFileSync(path.join(__dirname, '../js/' + f + '.js'), 'utf8')).join('\n');
 src = 'const SFX = new Proxy({}, { get: () => () => {} });\n' + src;
 src += `
+// shot census: wrap the sim's kickBall so every shot is tagged with the distance
+// to goal it was taken from. Conversion by band is what the scoring pass tunes.
+const _kb = kickBall;
+let shotBands = { near: 0, mid: 0, far: 0, shots: 0 };
+let goalBands = { near: 0, mid: 0, far: 0, other: 0 };
+let lastShotBand = null, lastShotTeam = null;
+kickBall = function (p, type, ax, ay, ch, curl) {
+  if (type === 'shoot' && p && p.team != null) {
+    const gx = (p.team === 0) === (G.teams[0].dir > 0) ? P.L : 0;
+    const d = Math.hypot(gx - p.x, P.MID - p.y);
+    if (d < 230) shotBands.near++; else if (d < 460) shotBands.mid++; else shotBands.far++;
+    shotBands.shots++;
+    lastShotBand = d < 230 ? 'near' : d < 460 ? 'mid' : 'far';
+    lastShotTeam = p.team;
+  }
+  return _kb(p, type, ax, ay, ch, curl);
+};
 const RUNS = ${Number(process.argv[2] || 4)};
 let report = [];
 for (let run = 0; run < RUNS; run++) {
   initMatch({ teams: [run % 6, (run + 2) % 6], forms: ['4-3-3', '4-4-2'], minutes: 5, diff: 'medium', humans: [null, null], scheme: 'A' });
   G.inputs = [null, null];
+  shotBands = { near: 0, mid: 0, far: 0, shots: 0 }; goalBands = { near: 0, mid: 0, far: 0, other: 0 }; lastShotBand = null;
   let n = 0, bad = [], tunnels = [], maxBall = 0, dives = 0, holds = 0, prevPhase = '', phases = {},
-      jitter = 0, maxPlySpd = 0, lastV = G.players.map(() => [0, 0]);
+      jitter = 0, prevGoals = 0, maxPlySpd = 0, lastV = G.players.map(() => [0, 0]);
   const lim = 60 * 60 * 12;
   while (G.phase !== 'full' && n < lim) {
     const phaseBefore = G.phase;
     stepMatch(1 / 60); n++;
     phases[G.phase] = (phases[G.phase] || 0) + 1;
     const b = G.ball;
+    const gsum = G.score[0] + G.score[1];
+    if (gsum > prevGoals) { if (lastShotBand) goalBands[lastShotBand]++; else goalBands.other++; lastShotBand = null; }
+    prevGoals = gsum;
     if (!isFinite(b.x) || !isFinite(b.y) || !isFinite(b.z)) bad.push('ball NaN at step ' + n);
     const bs = Math.hypot(b.vx, b.vy); if (bs > maxBall) maxBall = bs;
     // tunnelling: the ball crossed a goal line inside the mouth in one step and
@@ -49,6 +70,9 @@ for (let run = 0; run < RUNS; run++) {
     maxBallSpeed: Math.round(maxBall), maxPlayerSpeed: Math.round(maxPlySpd),
     jitterFrames: jitter, problems: bad.slice(0, 8), problemCount: bad.length,
     tunnels: tunnels.slice(0, 5), tunnelCount: tunnels.length,
+    shotBands, goalBands,
+    convByBand: { near: +(goalBands.near / Math.max(1, shotBands.near)).toFixed(3), mid: +(goalBands.mid / Math.max(1, shotBands.mid)).toFixed(3), far: +(goalBands.far / Math.max(1, shotBands.far)).toFixed(3) },
+    conversion: +(goals / Math.max(1, shotBands.shots)).toFixed(3),
     phases: Object.fromEntries(Object.entries(phases).map(([k, v]) => [k, Math.round(v / 60) + 's'])) });
 }
 console.log(JSON.stringify(report, null, 1));
