@@ -1,4 +1,12 @@
 /* BARQ FC - core engine: match state, ball physics, rules (referee, set pieces, fouls, offside) */
+
+// ---- BARQ 3D pace tuning (3D build only) ----------------------------------
+// The 2D build keeps its own feel. These two numbers make the ball heavier and
+// the pitch play bigger, so a half reads as a half instead of a sprint.
+// RE-APPLY THIS BLOCK after syncing game.js from barq/js/game.js.
+const PACE_BALL = 0.80;   // every kicked ball, straight and lofted
+const PACE_RUN = 0.92;    // player top speed and acceleration
+// ---------------------------------------------------------------------------
 'use strict';
 const P = PITCH;
 const GRAV = 520;
@@ -28,7 +36,7 @@ function mkPlayer(team, idx, form, tdef) {
   const jit = () => rnd(-4, 4);
   return {
     team, idx, role, grp, isGK, num: isGK ? 1 : SHIRT[idx] || idx + 1, name: NAMES[(idx * 3 + team * 5 + 2) % NAMES.length],
-    hu: f[1], hv: f[2], x: 0, y: 0, vx: 0, vy: 0, face: 0,
+    hu: f[1] * PACE_RUN, hv: f[2] * PACE_RUN, x: 0, y: 0, vx: 0, vy: 0, face: 0,
     stamina: 100, spd: clamp(tdef.spd + jit() + (grp === 'atk' ? 3 : 0), 55, 98), shot: clamp(base + jit() + (grp === 'atk' ? 6 : -4), 50, 98),
     pass: clamp(tdef.mid + jit() + (grp === 'mid' ? 4 : 0), 50, 98), defn: clamp(tdef.def + jit() + (grp === 'def' ? 5 : 0), 50, 98),
     cool: 0, tackleT: 0, dodgeT: 0, stunT: 0, frozen: false, yellow: 0, red: false, dashing: false, pressT: 0, anim: 0,
@@ -285,7 +293,7 @@ function kickBall(p, type, ix, iy, charge, curl) {
       if (tgt) markOffside(p, tgt);
     }
   }
-  b.vx = vx; b.vy = vy; b.vz = vz; b.owner = null; b.last = p; p.cool = 0.32; p.frozen = false; p.anim = 0.25;
+  b.vx = vx * PACE_BALL; b.vy = vy * PACE_BALL; b.vz = vz * PACE_BALL; b.owner = null; b.last = p; p.cool = 0.32; p.frozen = false; p.anim = 0.25;
   if (G.phase !== 'play') { G.phase = 'play'; G.restart = null; }
   if (wasRestart) G.restart = null;
   if (wasRestart === 'throwin' || wasRestart === 'corner' || wasRestart === 'goalkick' || wasRestart === 'kickoff') G.offside = null;

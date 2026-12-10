@@ -1,7 +1,7 @@
 /* BARQ FC - UI: menus, keyboard, touch, main loop */
 'use strict';
 const $ = id => document.getElementById(id);
-const UI = { mode: 1, diff: 'medium', minutes: 3, scheme: 'A', teams: [0, 1], forms: ['4-3-3', '4-4-2'], playing: false, endShown: false, touch: matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window };
+const UI = { mode: 1, diff: 'medium', minutes: 5, scheme: 'A', teams: [0, 1], forms: ['4-3-3', '4-4-2'], playing: false, endShown: false, touch: matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window };
 R3.touch = UI.touch;
 const FORM_KEYS = Object.keys(FORMATIONS);
 
@@ -181,7 +181,7 @@ function showControls(from) {
 }
 window.addEventListener('DOMContentLoaded', () => {
   initGL(); resize(); addEventListener('resize', () => { resize(); checkRotate(); }); addEventListener('orientationchange', () => setTimeout(() => { resize(); checkRotate(); }, 200));
-  seg('segMode', 'mode'); seg('segDiff', 'diff'); seg('segMin', 'minutes'); seg('segScheme', 'scheme');
+  seg('segMode', 'mode'); seg('segDiff', 'diff'); seg('segMin', 'minutes'); seg('segScheme', 'scheme'); setSeg('segMin', UI.minutes);
   $('segScheme2').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; UI.scheme = b.dataset.v; setSeg('segScheme2', UI.scheme); setSeg('segScheme', UI.scheme); $('ctlBody').innerHTML = controlsHTML(UI.scheme); if (UI.playing) { G.cfg.scheme = UI.scheme; buildKeymap(G.cfg); KEYS = {}; } });
   teamPicker(0); teamPicker(1);
   $('btnPlay').onclick = () => { SFX.init(); SFX.click(); show('setup'); };
@@ -208,7 +208,7 @@ function loop(ts) {
   const dt = Math.min(0.05, (ts - last) / 1000 || 0.016); last = ts;
   if (UI.playing && G.ball) {
     const portrait = isPortrait();
-    if (!portrait) for (let i = 0; i < (UI.speed || 1); i++) stepMatch(dt);
+    if (!portrait) for (let i = 0; i < (UI.speed || 1); i++) stepMatch(dt * 0.95);
     updateCamera(dt); render(); updateTouchLabels();
     if (G.phase === 'full' && G.phaseT > 3.2 && !UI.endShown) showEnd();
   }
