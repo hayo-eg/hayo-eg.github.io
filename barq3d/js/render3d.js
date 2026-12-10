@@ -928,15 +928,15 @@ function poseRig(rig, p, dt, now) {
       rig.uarmR.rotation.set(-1.05 * recW - 0.35 * up, 0, 0.30 + 0.45 * up);
       rig.farmL.rotation.x = -0.30 - 0.60 * up;
       rig.farmR.rotation.x = -0.95 + 0.25 * up;
-      rig.thighL.rotation.x = -1.25 * recW - 0.30 * up;
-      rig.thighR.rotation.x = -0.55 * recW - 0.30 * up;
-      rig.shinL.rotation.x = 1.75 * recW + 0.58 * up;
-      rig.shinR.rotation.x = 0.95 * recW + 0.58 * up;
-      rig.torso.rotation.x = -0.85 * recW - 0.28 * up;
+      rig.thighL.rotation.x = -1.55 * recW - 0.30 * up;
+      rig.thighR.rotation.x = -0.85 * recW - 0.30 * up;
+      rig.shinL.rotation.x = 2.05 * recW + 0.58 * up;
+      rig.shinR.rotation.x = 1.35 * recW + 0.58 * up;
+      rig.torso.rotation.x = -0.45 * recW - 0.28 * up;
       rig.torso.rotation.y = 0;
       rig.head.rotation.x = 0.35 * recW + 0.18 * up;
-      gkRoll = 0.95 * recW;
-      gkLift = 0.10 * recW;
+      gkRoll = 0.55 * recW;      // less roll as he comes up: on his knees, not his side
+      gkLift = -0.14 * recW;     // crouched low on the way up, not floating
     } else if ((p.cool || 0) > 0) {
       // parried away: arms wide and low, no hold on the ball
       rig.uarmL.rotation.set(-0.45, 0, -1.45);
