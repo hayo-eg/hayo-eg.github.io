@@ -904,10 +904,10 @@ function poseRig(rig, p, dt, now) {
       // caught it: ball to the chest, wind up, then throw it out
       const rel = hold <= 0.62 ? Math.min(1, (0.62 - hold) / 0.28) : 0;
       const wind = hold > 0.62 ? 1 : 0;
-      rig.uarmL.rotation.set(-1.15 + 2.0 * rel, 0, -0.55 + 0.35 * rel);
-      rig.uarmR.rotation.set(-1.15 + 2.0 * rel, 0, 0.55 - 0.35 * rel);
-      rig.farmL.rotation.x = -1.55 + 1.0 * rel;
-      rig.farmR.rotation.x = -1.55 + 1.0 * rel;
+      rig.uarmL.rotation.set(-0.62 + 1.5 * rel, 0, -0.34 + 0.30 * rel);
+      rig.uarmR.rotation.set(-0.62 + 1.5 * rel, 0, 0.34 - 0.30 * rel);
+      rig.farmL.rotation.x = -1.22 + 0.9 * rel;
+      rig.farmR.rotation.x = -1.22 + 0.9 * rel;
       rig.torso.rotation.x = -0.10 - 0.16 * wind + 0.28 * rel;
       rig.torso.rotation.y = 0;
       rig.thighL.rotation.x = -0.18; rig.thighR.rotation.x = -0.18;
@@ -1053,7 +1053,7 @@ function syncBall(dt) {
   const ow = b.owner;
   if (ow && ow.isGK && (ow.hold || 0) > 0) {
     const fx = Math.cos(ow.face), fz = Math.sin(ow.face);
-    ballMesh.position.set(WX(ow.x) + fx * 0.24, 1.02, WZ(ow.y) + fz * 0.24);
+    ballMesh.position.set(WX(ow.x) + fx * 0.19, 1.30, WZ(ow.y) + fz * 0.19);
     ballShadow.position.set(WX(ow.x), 0.014, WZ(ow.y));
     ballShadow.scale.set(1, 1, 1);
     ballShadow.material.opacity = 0.55;
