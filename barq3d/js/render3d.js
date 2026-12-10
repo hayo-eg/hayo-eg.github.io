@@ -728,11 +728,11 @@ function poseRig(rig, p, dt, now) {
     const diveP = diving ? 1 - dt0 / p._diveMax : 0;
     const hold = Math.max(0, p.hold || 0);
     const diveOut = diving ? Math.min(1, diveP / 0.33) : 0;
-    // get-up runs for 0.4 s from the moment the dive ends
+    // get-up runs for 0.85 s from the moment the dive ends (a keeper does not snap up)
     if (diving) { p._gkDown = 1; p._gkRec = 0; }
-    else if (p._gkDown) { p._gkDown = 0; p._gkRec = 0.40; }
+    else if (p._gkDown) { p._gkDown = 0; p._gkRec = 0.85; }
     if (p._gkRec > 0) p._gkRec = Math.max(0, p._gkRec - (dt || 0.016));
-    const recW = p._gkRec > 0 ? p._gkRec / 0.40 : 0;
+    const recW = p._gkRec > 0 ? p._gkRec / 0.85 : 0;
     const ballZ = (G.ball && G.ball.z) || 0;
     const high = ballZ > 26 ? 1 : 0;   // shot above waist height
     gkDiveAmt = diveOut;
