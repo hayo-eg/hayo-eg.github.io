@@ -25,8 +25,9 @@ for (let run = 0; run < RUNS; run++) {
     // through between two frames unnoticed.
     const pvx = b.px === undefined ? b.x : b.px;
     if (phaseBefore === 'play' && bs > 150 && Math.abs(b.y - P.MID) < P.goalHalf && b.z < 60) { // travelling ball under the crossbar
-      if (pvx < P.L && b.x >= P.L && G.phase !== 'goal') tunnels.push('crossed right goal line at step ' + n);
-      if (pvx > 0 && b.x <= 0 && G.phase !== 'goal') tunnels.push('crossed left goal line at step ' + n);
+      const diag = () => ({ step: n, phaseAfter: G.phase, owner: !!b.owner, z: Math.round(b.z), y: Math.round(b.y), vx: Math.round(b.vx), vy: Math.round(b.vy), px: Math.round(b.px), x: Math.round(b.x) });
+      if (pvx < P.L && b.x >= P.L && G.phase !== 'goal') tunnels.push(diag());
+      if (pvx > 0 && b.x <= 0 && G.phase !== 'goal') tunnels.push(diag());
     }
     for (let i = 0; i < G.players.length; i++) {
       const p = G.players[i];

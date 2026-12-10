@@ -472,6 +472,7 @@ function stepBall(dt) {
   const b = G.ball;
   if (b.owner) {
     const o = b.owner;
+    const oxc = b.x, oyc = b.y; // 3D-ONLY: carried ball still has to respect the goal line
     if (G.phase === 'dead' || G.phase === 'kickoff') { // placed ball stays on the spot
       b.x = G.restart.x; b.y = G.restart.y; b.z = G.restart.type === 'throwin' ? 18 : 0; b.vx = b.vy = 0;
     } else {
@@ -487,7 +488,12 @@ function stepBall(dt) {
         b.owner = null; b.vx = o.vx * 1.15 + rnd(-40, 40); b.vy = o.vy * 1.15 + rnd(-40, 40); o.cool = 0.4; say('', '', 'info', 0); 
       }
     }
-    G.stats[o.team].poss += dt;
+    // 3D-ONLY FIX (re-apply after any sync from barq/): a dribbled ball that
+    // crosses the goal line or a touchline was never checked, so a player could
+    // walk the ball into the net with no goal given. Run the same check a
+    // travelling ball gets, from the position before this frame's carry.
+    ballVsGoal(oxc, oyc);
+    if (b.owner) G.stats[b.owner.team].poss += dt;
     return;
   }
   if (G.ball.last) G.stats[G.ball.last.team].poss += dt * 0.0; // possession credited via owner only, plus loose = last
