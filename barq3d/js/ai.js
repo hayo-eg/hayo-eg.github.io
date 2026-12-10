@@ -4,7 +4,7 @@
 /* 3D-ONLY HOOK (re-apply after any sync from barq/): shot frequency.
    The 2D game fires shots from the same decision code; scaling the chance here
    only affects the 3D build. Lower number = fewer shots = fewer goals. */
-var AI_SHOT_SCALE = 0.85;
+var AI_SHOT_SCALE = 0.40;
 var AI_SHOT_NEAR = 0.70;   // extra damping for the close-range shot, which was the main score source
 
 

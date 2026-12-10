@@ -1,7 +1,13 @@
 // BARQ 3D QA harness: runs full matches with no browser and checks invariants.
 // usage: node barq3d/dev/qa-sim.js [matches]
 const fs = require('fs'), vm = require('vm'), path = require('path');
-const ctx = { console, Math, Date, setTimeout }; ctx.window = ctx; vm.createContext(ctx);
+// Seeded RNG so two builds can be compared on the same sequence of matches.
+// usage: node dev/qa-sim.js [matches] [seed]
+const SEED = Number(process.argv[3] || 12345);
+let _s = SEED >>> 0;
+const seededRandom = () => { _s = (_s + 0x6D2B79F5) >>> 0; let t = _s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const seededMath = Object.create(Math); seededMath.random = seededRandom;
+const ctx = { console, Math: seededMath, Date, setTimeout }; ctx.window = ctx; vm.createContext(ctx);
 let src = ['data', 'game', 'ai'].map(f => fs.readFileSync(path.join(__dirname, '../js/' + f + '.js'), 'utf8')).join('\n');
 src = 'const SFX = new Proxy({}, { get: () => () => {} });\n' + src;
 src += `

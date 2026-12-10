@@ -9,6 +9,7 @@ var PACE_RUN = 0.92;    // player top speed and acceleration
 var PACE_SHOT_SIGMA = 8.0;  // shot spread multiplier (higher = shots miss more)
 var PACE_GK_REACH = 2.60;   // keeper save radius multiplier
 var PACE_GK_CATCH = 0.96;   // chance a reachable shot is held rather than parried
+var PACE_SHOT_DIST_ERR = 1.20; // extra placement error per 500 units of shooting distance
 // ---------------------------------------------------------------------------
 'use strict';
 const P = PITCH;
@@ -240,7 +241,11 @@ function kickBall(p, type, ix, iy, charge, curl) {
       const dd = dirToward(p.x, p.y, tx, ty); dx = dd[0]; dy = dd[1];
     }
     pw = clamp(charge, 0.12, 1);
-    const sigma = (0.04 + 0.085 * pw * pw) * (1.4 - p.shot / 100) * (human ? 1 : ai.aim) * (1 + fatigue * 0.8) * (1 + press * 0.5) * PACE_SHOT_SIGMA;
+    // 3D-ONLY (re-apply after any sync from barq/): a long-range shot is far less
+    // precisely placed than a close one. Before this, placement error was the same
+    // at 6 m and at 30 m, which is why shots from the edge of the box scored like tap-ins.
+    const distErr = 1 + Math.max(0, distG - 230) / 500 * PACE_SHOT_DIST_ERR;
+    const sigma = (0.04 + 0.085 * pw * pw) * (1.4 - p.shot / 100) * (human ? 1 : ai.aim) * (1 + fatigue * 0.8) * (1 + press * 0.5) * PACE_SHOT_SIGMA * distErr;
     const sp = (480 + 640 * pw) * (curlTy != null ? 0.93 : 1) * (0.9 + p.shot / 100 * 0.2);
     const vzPre = 40 + pw * 130;
     if (curlTy != null) { // find the launch angle whose curve ends on the target
