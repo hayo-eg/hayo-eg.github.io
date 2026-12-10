@@ -56,6 +56,7 @@ function crowdTexture(THREE) {
   const tex = new THREE.CanvasTexture(cv);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;   // the bank is viewed at a grazing angle: without this it shimmers
   return tex;
 }
 
@@ -148,20 +149,6 @@ function ballTexture(THREE) {
   }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
-
-function crowdTexture(THREE) {
-  const s = 64, c = mk2d(s, s), g = c.getContext('2d');
-  g.fillStyle = '#141b2e'; g.fillRect(0, 0, s, s);
-  const cols = ['#334155', '#475569', '#64748b', '#fde047', '#f59e0b', '#e2e8f0', '#d62839', '#16a34a'];
-  for (let i = 0; i < 90; i++) {
-    g.fillStyle = cols[(Math.random() * cols.length) | 0];
-    g.fillRect((Math.random() * s) | 0, (Math.random() * s) | 0, 3, 4);
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(18, 3);
-  return t;
-}
-
 
 function faceTexture(THREE) {
   const S = 512, c = mk2d(S, S), g = c.getContext('2d');
@@ -529,8 +516,8 @@ function initGL() {
       ri.push(rb, rb + 1, rb + 2, rb, rb + 2, rb + 3); rb += 4;
     };
     const RX = halfW + 4 + outW, RZ = halfD + 4 + outW;
-    rim(-RX, -RZ, RX, -RZ, riseTo, 19); rim(RX, RZ, -RX, RZ, riseTo, 19);
-    rim(RX, -RZ, RX, RZ, riseTo, 19); rim(-RX, RZ, -RX, -RZ, riseTo, 19);
+    rim(-RX, -RZ, RX, -RZ, riseTo, 15); rim(RX, RZ, -RX, RZ, riseTo, 15);
+    rim(RX, -RZ, RX, RZ, riseTo, 15); rim(-RX, RZ, -RX, -RZ, riseTo, 15);
     // low wall at the foot of each bank, so the crowd does not sit on the grass
     const WX2 = halfW + 4, WZ2 = halfD + 4;
     rim(-WX2, -WZ2, WX2, -WZ2, 0, 1.25); rim(WX2, WZ2, -WX2, WZ2, 0, 1.25);
@@ -539,7 +526,7 @@ function initGL() {
     rg.setAttribute('position', new THREE.Float32BufferAttribute(rv, 3));
     rg.setIndex(ri);
     rg.computeVertexNormals();
-    const rimMesh = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: 0x0b1220, side: THREE.DoubleSide }));
+    const rimMesh = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: 0x1a2434, side: THREE.DoubleSide }));
     rimMesh.name = 'standsRim';
     scene.add(rimMesh);
   }
@@ -639,7 +626,7 @@ function initGL() {
 
   // referee's card: one small plane, shown above the offender for the length of
   // the sim's cardShow timer. Billboards to whichever camera is live.
-  cardMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.48),
+  cardMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.7),
     new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.98 }));
   cardMesh.visible = false;
   scene.add(cardMesh);
