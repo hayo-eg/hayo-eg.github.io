@@ -612,7 +612,7 @@ function hookKicks() {
 function buildHud() {
   const h = document.createElement('div');
   h.id = 'hud3d';
-  h.innerHTML = '<div class="row3"><b id="h3a"></b><i id="h3c"></i><b id="h3b"></b></div><div class="bn3" id="h3ban"></div>';
+  h.innerHTML = '<div class="row3"><img id="h3ca" class="cr3" alt=""><b id="h3a"></b><i id="h3c"></i><b id="h3b"></b><img id="h3cb" class="cr3" alt=""></div><div class="bn3" id="h3ban"></div>';
   document.body.appendChild(h);
   R3._hud = h;
   const p = document.createElement('div');
@@ -663,6 +663,13 @@ function syncHud(now) {
   if (!a || !G.teams.length) return;
   a.textContent = G.teams[0].def.name;
   b.textContent = G.teams[1].def.name;
+  const ca = document.getElementById('h3ca'), cb = document.getElementById('h3cb');
+  if (ca && cb) {
+    const d0 = G.teams[0].def, d1 = G.teams[1].def;
+    const s0 = d0.crestImg ? d0.crestImg.src : '', s1 = d1.crestImg ? d1.crestImg.src : '';
+    if (ca.getAttribute('src') !== s0) { if (s0) ca.setAttribute('src', s0); else ca.removeAttribute('src'); }
+    if (cb.getAttribute('src') !== s1) { if (s1) cb.setAttribute('src', s1); else cb.removeAttribute('src'); }
+  }
   c.textContent = G.score[0] + ' - ' + G.score[1] + '  ·  ' + fmtClock() + '  ·  ش' + G.half;
   const b2 = G.banner;
   const on = b2 && b2.t > 0;
@@ -1081,6 +1088,16 @@ function render() {
 
 /* ---------------- crests for the team picker (2D canvas) ---------------- */
 function drawCrest(ctx, x, y, r, tm) {
+  // real club crest when the data pack supplied one, otherwise the drawn shape
+  if (tm.crestImg && tm.crestImg.complete && tm.crestImg.naturalWidth) {
+    const d = r * 1.85;
+    ctx.save(); ctx.translate(x, y);
+    ctx.beginPath(); ctx.arc(0, 0, d / 2, 0, Math.PI * 2); ctx.closePath();
+    ctx.clip();
+    ctx.drawImage(tm.crestImg, -d / 2, -d / 2, d, d);
+    ctx.restore();
+    return;
+  }
   ctx.save(); ctx.translate(x, y);
   ctx.beginPath();
   ctx.moveTo(-r * 0.82, -r * 0.92); ctx.lineTo(r * 0.82, -r * 0.92); ctx.lineTo(r * 0.82, r * 0.1);

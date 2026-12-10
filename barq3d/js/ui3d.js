@@ -38,6 +38,8 @@ function drawTeamPicker(i) {
   el.querySelectorAll('[data-f]').forEach(b => b.classList.toggle('on', b.dataset.f === UI.forms[i]));
 }
 
+window.__redrawPickers = function () { try { drawTeamPicker(0); drawTeamPicker(1); } catch (e) {} };
+
 function controlsHTML(scheme) {
   const rows = (map, title) => '<table><tr><td colspan="2" style="color:#fff;font-weight:800">' + title + '</td></tr>' +
     [['الحركة', map.labels.move], ['تمرير (بدون كرة: ضغط على حامل الكرة)', map.labels.pass], ['تسديد: اضغط واترك (بدون كرة: تدخل)', map.labels.shoot],
