@@ -684,9 +684,24 @@ function initGL() {
   addEventListener('keydown', e => {
     if (e.code === 'KeyT') toggleStress();
     if (e.code === 'KeyC') toggleView();
+    if (e.code === 'KeyK') toggleKeeperCam();
   });
   resize();
   R3.cx = 0; R3.cz = 0;
+}
+
+function nearestKeeper() {
+  const gks = (G.players || []).filter(p => p.isGK && !p.red);
+  if (!gks.length) return null;
+  if (R3.keeperPick) return gks.find(p => p.team === R3.keeperPick) || gks[0];
+  const b = G.ball || { x: P.L / 2, y: P.MID };
+  return gks.sort((a, c) => hyp(a.x - b.x, a.y - b.y) - hyp(c.x - b.x, c.y - b.y))[0];
+}
+
+function toggleKeeperCam() {
+  R3.keeperCam = !R3.keeperCam;
+  const el = document.getElementById('camNote3');
+  if (el) el.textContent = R3.keeperCam ? 'كاميرا الحارس' : '';
 }
 
 function hookKicks() {
@@ -713,6 +728,13 @@ function buildHud() {
   document.body.appendChild(p);
   R3._perfEl = p;
   const host = document.getElementById('hudBtns');
+  if (host && !document.getElementById('btnKeeper')) {
+    const kb = document.createElement('button');
+    kb.className = 'icon'; kb.id = 'btnKeeper'; kb.setAttribute('aria-label', 'كاميرا الحارس');
+    kb.textContent = '🧤';
+    kb.addEventListener('click', ev => { ev.stopPropagation(); toggleKeeperCam(); });
+    host.appendChild(kb);
+  }
   const sb = document.createElement('button');
   sb.id = 'btnStress'; sb.className = 'icon'; sb.title = 'اختبار ضغط';
   sb.textContent = '⚡';
@@ -1124,6 +1146,21 @@ function updateCamera(dt) {
     R3.pcam.position.set(dc.pos[0], dc.pos[1], dc.pos[2]);
     R3.pcam.lookAt(dc.look[0], dc.look[1], dc.look[2]);
     return;
+  }
+  // keeper close-up (K): locks on to the keeper nearest the ball so the dive,
+  // the catch, the parry and the get-up can be looked at properly instead of
+  // squinting at a phone-size broadcast frame.
+  if (R3.keeperCam) {
+    const gk = nearestKeeper();
+    if (gk) {
+      const fx = WX(gk.x), fz = WZ(gk.y);
+      const midX = WX(P.L / 2);
+      const side = fx < midX ? 1 : -1;             // stand on the pitch side of him
+      R3.pcam.position.set(fx + 3.9 * side, 1.75, fz + 2.7);
+      R3.pcam.lookAt(fx, 1.05, fz);
+      R3.pcam.fov = 34; R3.pcam.updateProjectionMatrix();
+      return;
+    }
   }
   const b = G.ball || { x: P.L / 2, y: P.MID };
   const k = Math.min(1, (dt || 0.016) * 5.5);
