@@ -26,6 +26,35 @@ let rigIM = null, rigs = null;
 function mk2d(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 
 /* ---------------- textures ---------------- */
+function crowdTexture(THREE) {
+  // Tiled crowd: rows of tiny heads on a dark bank. One texture, no geometry per
+  // person, which is the only way a full stadium fits a phone budget.
+  const W = 512, H = 256;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d');
+  const g = c.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#0b1220'); g.addColorStop(0.55, '#111a2b'); g.addColorStop(1, '#1a2436');
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  c.fillStyle = 'rgba(255,255,255,0.06)';
+  for (let x = 0; x < W; x += 64) c.fillRect(x, 0, 3, H);
+  const shirts = ['#e2e8f0', '#f87171', '#60a5fa', '#fbbf24', '#34d399', '#a78bfa', '#f472b6', '#94a3b8', '#0ea5e9'];
+  const rows = 15, perRow = 34;
+  for (let r = 0; r < rows; r++) {
+    const y = 10 + r * ((H - 16) / rows);
+    for (let i = 0; i < perRow; i++) {
+      const x = (i + (r % 2 ? 0.5 : 0)) * (W / perRow) + (Math.random() - 0.5) * 3;
+      c.fillStyle = shirts[(Math.random() * shirts.length) | 0];
+      c.globalAlpha = 0.55 + Math.random() * 0.45;
+      c.beginPath(); c.arc(x, y, 2.6 + Math.random() * 1.1, 0, Math.PI * 2); c.fill();
+      c.globalAlpha = 1;
+    }
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function pitchTexture(THREE) {
   const M = P.margin, TW = P.L + 2 * M, TH = P.W + 2 * M;
   const px = 2048, py = Math.round(px * TH / TW);
@@ -461,6 +490,51 @@ function initGL() {
   );
   pitch.position.y = 0;
   scene.add(pitch);
+
+  // ---- stands: four banks in one merged mesh, plus one dark rim above ----
+  {
+    const halfW = pw / 2, halfD = ph / 2;
+    const outW = 26, riseTo = 9.5;
+    const verts = [], uvs = [], idx = [];
+    let base = 0;
+    const quad = (ax, az, bx, bz, cx, cz, dx, dz, uRep) => {
+      verts.push(ax, 0.35, az, bx, 0.35, bz, cx, riseTo, cz, dx, riseTo, dz);
+      uvs.push(0, 0, uRep, 0, uRep, 1, 0, 1);
+      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      base += 4;
+    };
+    const X = halfW + 4, Z = halfD + 4;
+    const lenU = (X * 2) / 7;
+    quad(-X, -Z, X, -Z, X, -Z - outW, -X, -Z - outW, lenU);
+    quad(X, Z, -X, Z, -X, Z + outW, X, Z + outW, lenU);
+    quad(X, -Z, X, Z, X + outW, Z, X + outW, -Z, (Z * 2) / 7);
+    quad(-X, Z, -X, -Z, -X - outW, -Z, -X - outW, Z, (Z * 2) / 7);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    const stands = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: crowdTexture(THREE), side: THREE.DoubleSide }));
+    stands.name = 'stands';
+    scene.add(stands);
+
+    const rv = [], ri = [];
+    let rb = 0;
+    const rim = (ax, az, bx, bz, y0, y1) => {
+      rv.push(ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y1, az);
+      ri.push(rb, rb + 1, rb + 2, rb, rb + 2, rb + 3); rb += 4;
+    };
+    const RX = halfW + 4 + outW, RZ = halfD + 4 + outW;
+    rim(-RX, -RZ, RX, -RZ, riseTo, 19); rim(RX, RZ, -RX, RZ, riseTo, 19);
+    rim(RX, -RZ, RX, RZ, riseTo, 19); rim(-RX, RZ, -RX, -RZ, riseTo, 19);
+    const rg = new THREE.BufferGeometry();
+    rg.setAttribute('position', new THREE.Float32BufferAttribute(rv, 3));
+    rg.setIndex(ri);
+    rg.computeVertexNormals();
+    const rimMesh = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: 0x0b1220, side: THREE.DoubleSide }));
+    rimMesh.name = 'standsRim';
+    scene.add(rimMesh);
+  }
 
   const postMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
   const netMat = new THREE.MeshBasicMaterial({ map: netTexture(THREE), transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
