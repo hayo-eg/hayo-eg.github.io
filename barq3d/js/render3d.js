@@ -887,16 +887,21 @@ function poseRig(rig, p, dt, now) {
     gkDiveAmt = diveOut;
     if (diveOut > 0) {
       // both arms reach for the ball; a high dive stays more upright and higher
-      rig.uarmL.rotation.set(-0.20 - 0.25 * high, 0, -(2.35 + 0.55 * high) * diveOut);
-      rig.uarmR.rotation.set(-0.20 - 0.25 * high, 0, (2.35 + 0.55 * high) * diveOut);
-      rig.farmL.rotation.x = -0.12 * diveOut;
-      rig.farmR.rotation.x = -0.12 * diveOut;
+      // both hands lead the dive: the arms drive up and over the head toward the
+      // ball instead of folding across the chest
+      const reach = diveOut;
+      rig.uarmL.rotation.set(-2.15 * reach - 0.30 * high, 0, -0.30 - 0.18 * high);
+      rig.uarmR.rotation.set(-2.15 * reach - 0.30 * high, 0, 0.30 + 0.18 * high);
+      rig.farmL.rotation.x = -0.16 * reach;
+      rig.farmR.rotation.x = -0.16 * reach;
       rig.thighL.rotation.x = (0.62 - 0.25 * high) * diveOut;
       rig.thighR.rotation.x = (-0.30 + 0.45 * high) * diveOut;
       rig.shinL.rotation.x = 0.30 * diveOut;
       rig.shinR.rotation.x = (0.62 - 0.20 * high) * diveOut;
-      rig.torso.rotation.x = (-0.18 + 0.10 * high) * diveOut;
-      rig.torso.rotation.y = 0;
+      // body bent through the dive, not a plank: chest curls toward the ball and
+      // a little twist so the silhouette is an arc rather than a straight line
+      rig.torso.rotation.x = (-0.52 + 0.22 * high) * diveOut;
+      rig.torso.rotation.y = 0.16 * diveOut;
       rig.head.rotation.x = 0.30 * diveOut;
       gkRoll = (1.32 - 0.42 * high) * diveOut;
       gkLift = (0.16 + 0.30 * high) * diveOut;
@@ -917,15 +922,17 @@ function poseRig(rig, p, dt, now) {
     } else if (recW > 0) {
       // getting up: knees under him, hand pushing off the grass, rising to set
       const up = 1 - recW;
-      rig.uarmL.rotation.set(-0.90 + 0.55 * up, 0, -0.45 - 0.40 * up);
-      rig.uarmR.rotation.set(-0.90 + 0.55 * up, 0, 0.45 + 0.40 * up);
-      rig.farmL.rotation.x = -1.20 + 0.30 * up;
-      rig.farmR.rotation.x = -1.20 + 0.30 * up;
-      rig.thighL.rotation.x = -0.90 * recW - 0.30 * up;
-      rig.thighR.rotation.x = -1.10 * recW - 0.30 * up;
-      rig.shinL.rotation.x = 1.25 * recW + 0.58 * up;
-      rig.shinR.rotation.x = 1.35 * recW + 0.58 * up;
-      rig.torso.rotation.x = -0.50 * recW - 0.24 * up;
+      // one hand pushes off the grass, the other comes up for balance, one knee
+      // under him: reads as getting up rather than lunging forward
+      rig.uarmL.rotation.set(0.55 * recW - 0.55 * up, 0, -0.20 - 0.25 * up);
+      rig.uarmR.rotation.set(-1.05 * recW - 0.35 * up, 0, 0.30 + 0.45 * up);
+      rig.farmL.rotation.x = -0.30 - 0.60 * up;
+      rig.farmR.rotation.x = -0.95 + 0.25 * up;
+      rig.thighL.rotation.x = -1.25 * recW - 0.30 * up;
+      rig.thighR.rotation.x = -0.55 * recW - 0.30 * up;
+      rig.shinL.rotation.x = 1.75 * recW + 0.58 * up;
+      rig.shinR.rotation.x = 0.95 * recW + 0.58 * up;
+      rig.torso.rotation.x = -0.85 * recW - 0.28 * up;
       rig.torso.rotation.y = 0;
       rig.head.rotation.x = 0.35 * recW + 0.18 * up;
       gkRoll = 0.95 * recW;
@@ -943,13 +950,13 @@ function poseRig(rig, p, dt, now) {
       gkLift = -0.06;
     } else if (runW < 0.4) {
       // set position: crouched, arms out and ready, weight forward
-      rig.uarmL.rotation.set(-0.35, 0, -0.85);
-      rig.uarmR.rotation.set(-0.35, 0, 0.85);
-      rig.farmL.rotation.x = -0.90;
-      rig.farmR.rotation.x = -0.90;
-      rig.thighL.rotation.x = -0.30; rig.thighR.rotation.x = -0.30;
-      rig.shinL.rotation.x = 0.58; rig.shinR.rotation.x = 0.58;
-      rig.torso.rotation.x = -0.24;
+      rig.uarmL.rotation.set(-0.30, 0, -1.02);
+      rig.uarmR.rotation.set(-0.30, 0, 1.02);
+      rig.farmL.rotation.x = -1.02;
+      rig.farmR.rotation.x = -1.02;
+      rig.thighL.rotation.x = -0.42; rig.thighR.rotation.x = -0.42;
+      rig.shinL.rotation.x = 0.78; rig.shinR.rotation.x = 0.78;
+      rig.torso.rotation.x = -0.34;
       rig.torso.rotation.y = 0;
       rig.head.rotation.x = 0.18;
       gkLift = -0.075;
