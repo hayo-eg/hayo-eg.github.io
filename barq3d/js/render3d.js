@@ -647,7 +647,11 @@ function syncHud(now) {
   b.textContent = G.teams[1].def.name;
   c.textContent = G.score[0] + ' - ' + G.score[1] + '  ·  ' + fmtClock() + '  ·  ش' + G.half;
   const b2 = G.banner;
-  bn.textContent = (b2 && b2.t > 0) ? (b2.text + (b2.sub ? ' · ' + b2.sub : '')) : '';
+  const on = b2 && b2.t > 0;
+  bn.textContent = on ? (b2.text + (b2.sub ? ' · ' + b2.sub : '')) : '';
+  // the sim speaks through banners: goals, half time, full time, cards, offsides,
+  // corners, throw-ins. Give the big moments a size that reads on a phone.
+  bn.className = 'bn3' + (on ? ' ' + (b2.kind || 'info') : '');
 }
 
 /* ---------------- per-frame sync ---------------- */

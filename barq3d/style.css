@@ -106,3 +106,10 @@ label{display:block;margin:9px 0 4px;color:#94a3b8;font-size:12px}
 #hud3d .bn3{margin-top:5px;font:800 16px Tahoma,Arial;color:#fde047;text-shadow:0 2px 8px rgba(0,0,0,.8)}
 #glfail{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:60;background:#0b1020;color:#fca5a5;font:700 16px Tahoma,Arial;text-align:center;padding:24px}
 #btnStress{background:rgba(2,6,23,.6);border:1px solid rgba(148,163,184,.35);color:#fde047}
+
+/* event banners: goals, cards, half time, full time */
+#hud3d .bn3.goal{font-size:clamp(22px,4.6vw,34px);color:#fde047;letter-spacing:1px;text-shadow:0 3px 14px rgba(0,0,0,.9)}
+#hud3d .bn3.warn{color:#fca5a5}
+#hud3d .bn3.red{color:#f87171}
+#hud3d .bn3.yellow{color:#fde047}
+#hud3d .bn3.info{color:#e2e8f0}
