@@ -39,14 +39,16 @@ function crowdTexture(THREE) {
   for (let x = 0; x < W; x += 64) c.fillRect(x, 0, 2, H);
   c.fillStyle = 'rgba(0,0,0,0.35)';
   for (let r = 0; r < 13; r++) c.fillRect(0, 6 + r * ((H - 12) / 13), W, 2);
-  const shirts = ['#e2e8f0', '#f87171', '#60a5fa', '#fbbf24', '#34d399', '#a78bfa', '#f472b6', '#94a3b8', '#0ea5e9'];
+  // mostly dark clothing with a few bright shirts: a full stand of white shirts
+  // shimmers on a phone and reads as noise
+  const shirts = ['#334155', '#1f2937', '#475569', '#7f1d1d', '#1e3a8a', '#3f3f46', '#0f766e', '#b91c1c', '#e2e8f0', '#fbbf24'];
   const rows = 13, perRow = 26;
   for (let r = 0; r < rows; r++) {
     const y = 10 + r * ((H - 16) / rows);
     for (let i = 0; i < perRow; i++) {
       const x = (i + (r % 2 ? 0.5 : 0)) * (W / perRow) + (Math.random() - 0.5) * 3;
       c.fillStyle = shirts[(Math.random() * shirts.length) | 0];
-      c.globalAlpha = 0.8 + Math.random() * 0.2;
+      c.globalAlpha = 0.55 + Math.random() * 0.3;
       c.beginPath(); c.arc(x, y, 3.6 + Math.random() * 1.4, 0, Math.PI * 2); c.fill();
       c.globalAlpha = 1;
     }
@@ -529,6 +531,10 @@ function initGL() {
     const RX = halfW + 4 + outW, RZ = halfD + 4 + outW;
     rim(-RX, -RZ, RX, -RZ, riseTo, 19); rim(RX, RZ, -RX, RZ, riseTo, 19);
     rim(RX, -RZ, RX, RZ, riseTo, 19); rim(-RX, RZ, -RX, -RZ, riseTo, 19);
+    // low wall at the foot of each bank, so the crowd does not sit on the grass
+    const WX2 = halfW + 4, WZ2 = halfD + 4;
+    rim(-WX2, -WZ2, WX2, -WZ2, 0, 1.25); rim(WX2, WZ2, -WX2, WZ2, 0, 1.25);
+    rim(WX2, -WZ2, WX2, WZ2, 0, 1.25); rim(-WX2, WZ2, -WX2, -WZ2, 0, 1.25);
     const rg = new THREE.BufferGeometry();
     rg.setAttribute('position', new THREE.Float32BufferAttribute(rv, 3));
     rg.setIndex(ri);
