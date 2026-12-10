@@ -628,7 +628,13 @@ function toggleStress() {
 }
 
 function fmtClock() {
-  const c = Math.max(0, G.clock | 0), m = (c / 60) | 0, s = c % 60;
+  // Show real match minutes, not the compressed sim counter: the first half runs
+  // 00:00-45:00 and the second 45:00-90:00. Before this the clock jumped to 02:30
+  // at half time, which made a half read as a sprint even when it was not.
+  const frac = Math.max(0, Math.min(1, G.clock / (G.halfLen || 1)));
+  let sec = Math.round(frac * 45 * 60);
+  if (G.half === 2) sec += 45 * 60;
+  const m = (sec / 60) | 0, s = sec % 60;
   return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
 }
 
