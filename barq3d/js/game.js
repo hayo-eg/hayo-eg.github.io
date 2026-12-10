@@ -4,8 +4,11 @@
 // The 2D build keeps its own feel. These two numbers make the ball heavier and
 // the pitch play bigger, so a half reads as a half instead of a sprint.
 // RE-APPLY THIS BLOCK after syncing game.js from barq/js/game.js.
-const PACE_BALL = 0.80;   // every kicked ball, straight and lofted
-const PACE_RUN = 0.92;    // player top speed and acceleration
+var PACE_BALL = 0.80;   // every kicked ball, straight and lofted
+var PACE_RUN = 0.92;    // player top speed and acceleration
+var PACE_SHOT_SIGMA = 8.0;  // shot spread multiplier (higher = shots miss more)
+var PACE_GK_REACH = 2.60;   // keeper save radius multiplier
+var PACE_GK_CATCH = 0.96;   // chance a reachable shot is held rather than parried
 // ---------------------------------------------------------------------------
 'use strict';
 const P = PITCH;
@@ -237,7 +240,7 @@ function kickBall(p, type, ix, iy, charge, curl) {
       const dd = dirToward(p.x, p.y, tx, ty); dx = dd[0]; dy = dd[1];
     }
     pw = clamp(charge, 0.12, 1);
-    const sigma = (0.04 + 0.085 * pw * pw) * (1.4 - p.shot / 100) * (human ? 1 : ai.aim) * (1 + fatigue * 0.8) * (1 + press * 0.5);
+    const sigma = (0.04 + 0.085 * pw * pw) * (1.4 - p.shot / 100) * (human ? 1 : ai.aim) * (1 + fatigue * 0.8) * (1 + press * 0.5) * PACE_SHOT_SIGMA;
     const sp = (480 + 640 * pw) * (curlTy != null ? 0.93 : 1) * (0.9 + p.shot / 100 * 0.2);
     const vzPre = 40 + pw * 130;
     if (curlTy != null) { // find the launch angle whose curve ends on the target
@@ -591,7 +594,7 @@ function updateGoal(dt) { // dramatic pause, then celebration
     G.banner = { text: 'هــــدف!', sub: nm + '  |  ' + T.def.name + '  ' + G.score[0] + ' - ' + G.score[1], t: 4.2, kind: 'goal', col: T.kit };
     spawnFx('conf', gi.side === 0 ? 0 : P.L, P.MID, 120);
   }
-  if (gi.stage === 1 && gi.t > 6.0) {
+  if (gi.stage === 1 && gi.t > 3.5) {
     gi.stage = 2;
     const rest = 1 - gi.team;
     if (isTimeUp()) { endHalf(); } else startKickoff(rest);
@@ -624,7 +627,7 @@ function stepPickups() {
   for (const gk of G.players) {
     if (!gk.isGK || gk.red) continue;
     if (b.last && b.last.team === gk.team && b.shotBy == null) continue;
-    const reach = gk.diveT > 0 ? 38 + G.diff.gk * 22 : 30;
+    const reach = (gk.diveT > 0 ? 38 + G.diff.gk * 22 : 30) * PACE_GK_REACH;
     let dx = b.x - gk.x, dy = b.y - gk.y, dist = hyp(dx, dy);
     if (b.px != null) { // swept check: closest approach along this frame's path
       const sx = b.x - b.px, sy = b.y - b.py, L2 = sx * sx + sy * sy;
@@ -637,7 +640,7 @@ function stepPickups() {
       const p = clamp(0.55 + skill * 0.38 - Math.max(0, sp - 600) / 2600 - (dist / reach) * 0.15, 0.2, 0.96);
       if (Math.random() < p) {
         SFX.save(); boost(0.7); G.stats[gk.team];
-        if (Math.random() < 0.55 && sp < 1000) { b.owner = gk; b.last = gk; b.vx = b.vy = b.vz = 0; b.z = 0; gk.hold = 1.2; b.shotBy = null; takeBallHuman(gk); say('تصدٍ رائع!', '', 'info', 1); }
+        if (Math.random() < PACE_GK_CATCH && sp < 1000) { b.owner = gk; b.last = gk; b.vx = b.vy = b.vz = 0; b.z = 0; gk.hold = 1.2; b.shotBy = null; takeBallHuman(gk); say('تصدٍ رائع!', '', 'info', 1); }
         else { // parry
           const d = G.teams[gk.team].dir;
           const a = Math.atan2(dy, dx * 0.3 + d * 40) + rnd(-0.6, 0.6);
