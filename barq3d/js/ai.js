@@ -1,6 +1,13 @@
 /* BARQ FC - controls (human), AI, movement and the main match step */
 'use strict';
 
+/* 3D-ONLY HOOK (re-apply after any sync from barq/): shot frequency.
+   The 2D game fires shots from the same decision code; scaling the chance here
+   only affects the 3D build. Lower number = fewer shots = fewer goals. */
+var AI_SHOT_SCALE = 0.85;
+var AI_SHOT_NEAR = 0.70;   // extra damping for the close-range shot, which was the main score source
+
+
 const BASE_SPEED = 150;
 function angLerp(a, b, k) { let d = ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI; return a + d * k; }
 function normv(x, y) { const d = hyp(x, y); return d > 1e-6 ? [x / d, y / d] : [0, 0]; }
@@ -180,7 +187,7 @@ function carrierAI(p, dt) {
     p.decide = diff.react * rnd(0.7, 1.3);
     const toGoal = dirToward(p.x, p.y, gx, P.MID);
     // 1. shoot
-    const shootChance = distG < 230 ? 0.8 : distG < 460 ? 0.38 : distG < 600 ? 0.08 * (p.shot / 80) : 0;
+    const shootChance = (distG < 230 ? 0.8 * AI_SHOT_NEAR : distG < 460 ? 0.38 : distG < 600 ? 0.08 * (p.shot / 80) : 0) * AI_SHOT_SCALE;
     if (shootChance > 0 && Math.random() < shootChance && (nd > 24 || distG < 260)) {
       const aimY = (Math.random() < 0.5 ? -1 : 1) * rnd(0.25, 0.8);
       kickBall(p, 'shoot', toGoal[0], aimY, rnd(0.6, 0.95), Math.random() < 0.3 && distG > 350 ? (aimY > 0 ? 1 : -1) : 0); return null;
