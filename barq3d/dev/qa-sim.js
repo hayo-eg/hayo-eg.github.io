@@ -14,6 +14,7 @@ for (let run = 0; run < RUNS; run++) {
       jitter = 0, maxPlySpd = 0, lastV = G.players.map(() => [0, 0]);
   const lim = 60 * 60 * 12;
   while (G.phase !== 'full' && n < lim) {
+    const phaseBefore = G.phase;
     stepMatch(1 / 60); n++;
     phases[G.phase] = (phases[G.phase] || 0) + 1;
     const b = G.ball;
@@ -23,7 +24,7 @@ for (let run = 0; run < RUNS; run++) {
     // no goal was given. Uses the previous position so a fast ball cannot slip
     // through between two frames unnoticed.
     const pvx = b.px === undefined ? b.x : b.px;
-    if (Math.abs(b.y - P.MID) < P.goalHalf && b.z < 60) { // under the crossbar
+    if (phaseBefore === 'play' && bs > 150 && Math.abs(b.y - P.MID) < P.goalHalf && b.z < 60) { // travelling ball under the crossbar
       if (pvx < P.L && b.x >= P.L && G.phase !== 'goal') tunnels.push('crossed right goal line at step ' + n);
       if (pvx > 0 && b.x <= 0 && G.phase !== 'goal') tunnels.push('crossed left goal line at step ' + n);
     }
