@@ -7,7 +7,7 @@
 
 const R3 = {
   touch: false, vw: 800, vh: 450, dpr: 1, ready: false,
-  renderer: null, scene: null, cam: null, pcam: null,
+  renderer: null, scene: null, cam: null, pcam: null, cardMesh: null,
   cx: 0, cz: 0, viewH: 26, stress: false, view: 'top',
   perf: { fps: 0, ms: 0, low: 0, calls: 0, tris: 0 },
   kicks: null,
@@ -20,7 +20,7 @@ const WZ = y => (y - P.MID) * SC;
 const WY = z => z * SC;
 
 let d3 = null, faceIM = null, shadowIM = null, ringIM = null, crowdIM = null;
-let ballMesh = null, ballShadow = null, ballQ = null, v3a = null, v3b = null, upV = null;
+let ballMesh = null, ballShadow = null, ballQ = null, v3a = null, v3b = null, upV = null, cardMesh = null;
 let rigIM = null, rigs = null;
 
 function mk2d(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
@@ -636,6 +636,13 @@ function initGL() {
   ballQ = new THREE.Quaternion();
   ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 9), new THREE.MeshLambertMaterial({ map: ballTexture(THREE) }));
   scene.add(ballMesh);
+
+  // referee's card: one small plane, shown above the offender for the length of
+  // the sim's cardShow timer. Billboards to whichever camera is live.
+  cardMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.48),
+    new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.98 }));
+  cardMesh.visible = false;
+  scene.add(cardMesh);
   ballShadow = new THREE.Mesh(
     new THREE.CircleGeometry(0.19, 10).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ map: shadowTexture(THREE), transparent: true, depthWrite: false, opacity: 0.8 }));
@@ -1052,6 +1059,20 @@ function placeRing(idx, x, y, on) {
   ringIM.setMatrixAt(idx, d3.matrix);
 }
 
+function syncCard() {
+  if (!cardMesh) return;
+  const cs = G.cardShow;
+  if (!cs || !(cs.t > 0)) { cardMesh.visible = false; return; }
+  const life = Math.max(0, Math.min(1, cs.t / 2.6));
+  const y = 1.9 + (1 - life) * 0.5;             // rises as it fades
+  cardMesh.position.set(WX(cs.x), y, WZ(cs.y));
+  const ac = R3.view === 'broadcast' ? R3.pcam : R3.cam;
+  if (ac) cardMesh.quaternion.copy(ac.quaternion);
+  cardMesh.material.color.setHex(cs.kind === 'red' ? 0xef4444 : 0xfde047);
+  cardMesh.material.opacity = life > 0.25 ? 0.98 : life * 3.9;
+  cardMesh.visible = true;
+}
+
 function syncMarkers() {
   const T = G.teams && G.teams[0];
   const ctrl = T && T.ctrl;
@@ -1157,6 +1178,7 @@ function render() {
   R3._last = now;
   syncPlayers(dt, now);
   syncBall(dt);
+  syncCard();
   syncMarkers();
   syncHud(now);
   R3.renderer.render(R3.scene, (R3.view === 'broadcast' || R3.debugCam) ? R3.pcam : R3.cam);
