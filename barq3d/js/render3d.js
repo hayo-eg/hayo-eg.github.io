@@ -465,31 +465,49 @@ function initGL() {
   const postMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
   const netMat = new THREE.MeshBasicMaterial({ map: netTexture(THREE), transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
   const goalH = 2.44, gh = P.goalHalf * SC, gd = P.goalDepth * SC;
-  for (const side of [0, 1]) {
-    const gx = side === 0 ? 0 : P.L, s = side === 0 ? -1 : 1;
-    const grp = new THREE.Group();
-    const postGeo = new THREE.CylinderGeometry(0.07, 0.07, goalH, 6);
-    for (const sz of [-1, 1]) {
-      const post = new THREE.Mesh(postGeo, postMat);
-      post.position.set(0, goalH / 2, sz * gh);
-      grp.add(post);
+  // Both goals in two draw calls: one instanced mesh for the frames (4 posts +
+  // 2 crossbars) and one for the net panels (2 backs + 2 tops + 4 sides).
+  // Twelve separate meshes cost twelve draw calls, which is the biggest single
+  // chunk of the frame budget after the players.
+  {
+    const tmp = new THREE.Object3D();
+    const frameIM = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.07, 1, 6), postMat, 6);
+    const netIM = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), netMat, 8);
+    let fi = 0, ni = 0;
+    for (const side of [0, 1]) {
+      const gx = side === 0 ? 0 : P.L, s = side === 0 ? -1 : 1;
+      const bx = WX(gx);
+      for (const sz of [-1, 1]) {
+        tmp.position.set(bx, goalH / 2, sz * gh);
+        tmp.rotation.set(0, 0, 0);
+        tmp.scale.set(1, goalH, 1);
+        tmp.updateMatrix(); frameIM.setMatrixAt(fi++, tmp.matrix);
+      }
+      tmp.position.set(bx, goalH, 0);
+      tmp.rotation.set(Math.PI / 2, 0, 0);
+      tmp.scale.set(1, gh * 2, 1);
+      tmp.updateMatrix(); frameIM.setMatrixAt(fi++, tmp.matrix);
+
+      tmp.position.set(bx + s * gd, goalH / 2, 0);
+      tmp.rotation.set(0, Math.PI / 2, 0);
+      tmp.scale.set(gh * 2, goalH, 1);
+      tmp.updateMatrix(); netIM.setMatrixAt(ni++, tmp.matrix);
+
+      tmp.position.set(bx + s * gd / 2, goalH, 0);
+      tmp.rotation.set(-Math.PI / 2, 0, 0);
+      tmp.scale.set(gh * 2, gd, 1);
+      tmp.updateMatrix(); netIM.setMatrixAt(ni++, tmp.matrix);
+
+      for (const sz of [-1, 1]) {
+        tmp.position.set(bx + s * gd / 2, goalH / 2, sz * gh);
+        tmp.rotation.set(0, 0, 0);
+        tmp.scale.set(gd, goalH, 1);
+        tmp.updateMatrix(); netIM.setMatrixAt(ni++, tmp.matrix);
+      }
     }
-    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, gh * 2, 6), postMat);
-    bar.rotation.x = Math.PI / 2; bar.position.set(0, goalH, 0);
-    grp.add(bar);
-    const back = new THREE.Mesh(new THREE.PlaneGeometry(gh * 2, goalH), netMat);
-    back.position.set(s * gd, goalH / 2, 0); back.rotation.y = Math.PI / 2;
-    grp.add(back);
-    const top = new THREE.Mesh(new THREE.PlaneGeometry(gh * 2, gd), netMat);
-    top.rotation.x = -Math.PI / 2; top.position.set(s * gd / 2, goalH, 0);
-    grp.add(top);
-    for (const sz of [-1, 1]) {
-      const sideNet = new THREE.Mesh(new THREE.PlaneGeometry(gd, goalH), netMat);
-      sideNet.position.set(s * gd / 2, goalH / 2, sz * gh);
-      grp.add(sideNet);
-    }
-    grp.position.x = WX(gx);
-    scene.add(grp);
+    frameIM.instanceMatrix.needsUpdate = true;
+    netIM.instanceMatrix.needsUpdate = true;
+    scene.add(frameIM); scene.add(netIM);
   }
 
   d3 = new THREE.Object3D();

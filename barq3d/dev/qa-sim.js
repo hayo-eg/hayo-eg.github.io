@@ -10,7 +10,7 @@ let report = [];
 for (let run = 0; run < RUNS; run++) {
   initMatch({ teams: [run % 6, (run + 2) % 6], forms: ['4-3-3', '4-4-2'], minutes: 5, diff: 'medium', humans: [null, null], scheme: 'A' });
   G.inputs = [null, null];
-  let n = 0, bad = [], maxBall = 0, dives = 0, holds = 0, prevPhase = '', phases = {},
+  let n = 0, bad = [], tunnels = [], maxBall = 0, dives = 0, holds = 0, prevPhase = '', phases = {},
       jitter = 0, maxPlySpd = 0, lastV = G.players.map(() => [0, 0]);
   const lim = 60 * 60 * 12;
   while (G.phase !== 'full' && n < lim) {
@@ -19,6 +19,14 @@ for (let run = 0; run < RUNS; run++) {
     const b = G.ball;
     if (!isFinite(b.x) || !isFinite(b.y) || !isFinite(b.z)) bad.push('ball NaN at step ' + n);
     const bs = Math.hypot(b.vx, b.vy); if (bs > maxBall) maxBall = bs;
+    // tunnelling: the ball crossed a goal line inside the mouth in one step and
+    // no goal was given. Uses the previous position so a fast ball cannot slip
+    // through between two frames unnoticed.
+    const pvx = b.px === undefined ? b.x : b.px;
+    if (Math.abs(b.y - P.MID) < P.goalHalf && b.z < 60) { // under the crossbar
+      if (pvx < P.L && b.x >= P.L && G.phase !== 'goal') tunnels.push('crossed right goal line at step ' + n);
+      if (pvx > 0 && b.x <= 0 && G.phase !== 'goal') tunnels.push('crossed left goal line at step ' + n);
+    }
     for (let i = 0; i < G.players.length; i++) {
       const p = G.players[i];
       if (!isFinite(p.x) || !isFinite(p.y)) bad.push('player ' + i + ' NaN at step ' + n);
@@ -38,6 +46,7 @@ for (let run = 0; run < RUNS; run++) {
     stats: G.stats.map(s => s.shots), dives: dives, holds: holds,
     maxBallSpeed: Math.round(maxBall), maxPlayerSpeed: Math.round(maxPlySpd),
     jitterFrames: jitter, problems: bad.slice(0, 8), problemCount: bad.length,
+    tunnels: tunnels.slice(0, 5), tunnelCount: tunnels.length,
     phases: Object.fromEntries(Object.entries(phases).map(([k, v]) => [k, Math.round(v / 60) + 's'])) });
 }
 console.log(JSON.stringify(report, null, 1));
