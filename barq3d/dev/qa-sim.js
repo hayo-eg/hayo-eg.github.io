@@ -1,0 +1,45 @@
+// BARQ 3D QA harness: runs full matches with no browser and checks invariants.
+// usage: node barq3d/dev/qa-sim.js [matches]
+const fs = require('fs'), vm = require('vm'), path = require('path');
+const ctx = { console, Math, Date, setTimeout }; ctx.window = ctx; vm.createContext(ctx);
+let src = ['data', 'game', 'ai'].map(f => fs.readFileSync(path.join(__dirname, '../js/' + f + '.js'), 'utf8')).join('\n');
+src = 'const SFX = new Proxy({}, { get: () => () => {} });\n' + src;
+src += `
+const RUNS = ${Number(process.argv[2] || 4)};
+let report = [];
+for (let run = 0; run < RUNS; run++) {
+  initMatch({ teams: [run % 6, (run + 2) % 6], forms: ['4-3-3', '4-4-2'], minutes: 5, diff: 'medium', humans: [null, null], scheme: 'A' });
+  G.inputs = [null, null];
+  let n = 0, bad = [], maxBall = 0, dives = 0, holds = 0, prevPhase = '', phases = {},
+      jitter = 0, maxPlySpd = 0, lastV = G.players.map(() => [0, 0]);
+  const lim = 60 * 60 * 12;
+  while (G.phase !== 'full' && n < lim) {
+    stepMatch(1 / 60); n++;
+    phases[G.phase] = (phases[G.phase] || 0) + 1;
+    const b = G.ball;
+    if (!isFinite(b.x) || !isFinite(b.y) || !isFinite(b.z)) bad.push('ball NaN at step ' + n);
+    const bs = Math.hypot(b.vx, b.vy); if (bs > maxBall) maxBall = bs;
+    for (let i = 0; i < G.players.length; i++) {
+      const p = G.players[i];
+      if (!isFinite(p.x) || !isFinite(p.y)) bad.push('player ' + i + ' NaN at step ' + n);
+      if (p.x < -60 || p.x > P.L + 60 || p.y < -60 || p.y > P.W + 60) bad.push('player ' + i + ' out of bounds ' + Math.round(p.x) + ',' + Math.round(p.y));
+      if (p.isGK && p.diveT > 0.01) dives++;
+      if (p.hold > 0) holds++;
+      const sp = Math.hypot(p.vx, p.vy); if (sp > maxPlySpd) maxPlySpd = sp;
+      // jitter: a player at speed whose velocity reverses direction frame to frame
+      const lv = lastV[i], dot = p.vx * lv[0] + p.vy * lv[1];
+      if (sp > 60 && Math.hypot(lv[0], lv[1]) > 60 && dot < -0.5 * sp * sp) jitter++;
+      lastV[i] = [p.vx, p.vy];
+    }
+    if (bad.length > 40) break;
+  }
+  const goals = G.score[0] + G.score[1];
+  report.push({ run, steps: n, finished: G.phase === 'full', score: G.score.join('-'), goals,
+    stats: G.stats.map(s => s.shots), dives: dives, holds: holds,
+    maxBallSpeed: Math.round(maxBall), maxPlayerSpeed: Math.round(maxPlySpd),
+    jitterFrames: jitter, problems: bad.slice(0, 8), problemCount: bad.length,
+    phases: Object.fromEntries(Object.entries(phases).map(([k, v]) => [k, Math.round(v / 60) + 's'])) });
+}
+console.log(JSON.stringify(report, null, 1));
+`;
+vm.runInContext(src, ctx);

@@ -729,7 +729,13 @@ function poseRig(rig, p, dt, now) {
     // the sim starts a dive at 0.7 s on penalties and 0.35 s in open play, so
     // normalise against the dive that is actually running
     if (diving) p._diveMax = Math.max(p._diveMax || 0.35, dt0); else p._diveMax = 0.35;
-    const diveP = diving ? 1 - dt0 / p._diveMax : 0;
+    // The sim re-arms diveT while a shot is still incoming, which made the pose
+    // restart mid-dive and the keeper look like he was flapping. Keep the dive
+    // progress monotonic for the duration of one dive; it resets only when the
+    // dive actually ends.
+    const diveRaw = diving ? 1 - dt0 / p._diveMax : 0;
+    p._diveP = diving ? Math.max(p._diveP || 0, diveRaw) : 0;
+    const diveP = p._diveP;
     const hold = Math.max(0, p.hold || 0);
     const diveOut = diving ? Math.min(1, diveP / 0.33) : 0;
     // get-up runs for 0.85 s from the moment the dive ends (a keeper does not snap up)
