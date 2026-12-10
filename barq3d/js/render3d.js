@@ -709,9 +709,9 @@ function poseRig(rig, p, dt, now) {
 
   // ---- goalkeeper animation set ----
   // The sim already carries the dive as a physical state (diveT counting down
-  // from 0.7 s toward diveX/diveY, with a wider save reach while it runs) and a
-  // hold after a catch. These poses are driven from that state, so the keeper
-  // looks like a keeper without touching the shared sim.
+  // toward diveX/diveY, with a wider save reach while it runs), a hold after a
+  // catch, and a cooldown after a parry. These poses are driven from that state,
+  // so the keeper reads as a keeper without touching the shared sim.
   let gkRoll = 0, gkLift = 0, gkDiveAmt = 0;
   if (p.isGK) {
     const dt0 = Math.max(0, p.diveT || 0);
@@ -721,26 +721,30 @@ function poseRig(rig, p, dt, now) {
     if (diving) p._diveMax = Math.max(p._diveMax || 0.35, dt0); else p._diveMax = 0.35;
     const diveP = diving ? 1 - dt0 / p._diveMax : 0;
     const hold = Math.max(0, p.hold || 0);
-    // extension comes in fast (first third of the dive), then holds
     const diveOut = diving ? Math.min(1, diveP / 0.33) : 0;
+    // get-up runs for 0.4 s from the moment the dive ends
+    if (diving) { p._gkDown = 1; p._gkRec = 0; }
+    else if (p._gkDown) { p._gkDown = 0; p._gkRec = 0.40; }
+    if (p._gkRec > 0) p._gkRec = Math.max(0, p._gkRec - (dt || 0.016));
+    const recW = p._gkRec > 0 ? p._gkRec / 0.40 : 0;
+    const ballZ = (G.ball && G.ball.z) || 0;
+    const high = ballZ > 26 ? 1 : 0;   // shot above waist height
     gkDiveAmt = diveOut;
     if (diveOut > 0) {
-      // full-stretch dive: both arms reach for the ball, legs trail, body low
-      rig.uarmL.rotation.set(-0.20, 0, -2.45 * diveOut);
-      rig.uarmR.rotation.set(-0.20, 0, 2.45 * diveOut);
+      // both arms reach for the ball; a high dive stays more upright and higher
+      rig.uarmL.rotation.set(-0.20 - 0.25 * high, 0, -(2.35 + 0.55 * high) * diveOut);
+      rig.uarmR.rotation.set(-0.20 - 0.25 * high, 0, (2.35 + 0.55 * high) * diveOut);
       rig.farmL.rotation.x = -0.12 * diveOut;
       rig.farmR.rotation.x = -0.12 * diveOut;
-      rig.thighL.rotation.x = 0.62 * diveOut;
-      rig.thighR.rotation.x = -0.30 * diveOut;
+      rig.thighL.rotation.x = (0.62 - 0.25 * high) * diveOut;
+      rig.thighR.rotation.x = (-0.30 + 0.45 * high) * diveOut;
       rig.shinL.rotation.x = 0.30 * diveOut;
-      rig.shinR.rotation.x = 0.62 * diveOut;
-      rig.torso.rotation.x = -0.18 * diveOut;
+      rig.shinR.rotation.x = (0.62 - 0.20 * high) * diveOut;
+      rig.torso.rotation.x = (-0.18 + 0.10 * high) * diveOut;
       rig.torso.rotation.y = 0;
       rig.head.rotation.x = 0.30 * diveOut;
-      gkRoll = 1.32 * diveOut;
-      // the roll pivots at the feet, so the body must ride above the grass or it
-      // ends up under the pitch plane and disappears
-      gkLift = 0.16 * diveOut;
+      gkRoll = (1.32 - 0.42 * high) * diveOut;
+      gkLift = (0.16 + 0.30 * high) * diveOut;
     } else if (hold > 0) {
       // caught it: ball to the chest, wind up, then throw it out
       const rel = hold <= 0.62 ? Math.min(1, (0.62 - hold) / 0.28) : 0;
@@ -755,6 +759,33 @@ function poseRig(rig, p, dt, now) {
       rig.shinL.rotation.x = 0.34; rig.shinR.rotation.x = 0.34;
       rig.head.rotation.x = 0.10;
       gkLift = -0.02;
+    } else if (recW > 0) {
+      // getting up: knees under him, hand pushing off the grass, rising to set
+      const up = 1 - recW;
+      rig.uarmL.rotation.set(-0.90 + 0.55 * up, 0, -0.45 - 0.40 * up);
+      rig.uarmR.rotation.set(-0.90 + 0.55 * up, 0, 0.45 + 0.40 * up);
+      rig.farmL.rotation.x = -1.20 + 0.30 * up;
+      rig.farmR.rotation.x = -1.20 + 0.30 * up;
+      rig.thighL.rotation.x = -0.90 * recW - 0.30 * up;
+      rig.thighR.rotation.x = -1.10 * recW - 0.30 * up;
+      rig.shinL.rotation.x = 1.25 * recW + 0.58 * up;
+      rig.shinR.rotation.x = 1.35 * recW + 0.58 * up;
+      rig.torso.rotation.x = -0.50 * recW - 0.24 * up;
+      rig.torso.rotation.y = 0;
+      rig.head.rotation.x = 0.35 * recW + 0.18 * up;
+      gkRoll = 0.95 * recW;
+      gkLift = 0.10 * recW;
+    } else if ((p.cool || 0) > 0) {
+      // parried away: arms wide and low, no hold on the ball
+      rig.uarmL.rotation.set(-0.45, 0, -1.45);
+      rig.uarmR.rotation.set(-0.45, 0, 1.45);
+      rig.farmL.rotation.x = -0.55;
+      rig.farmR.rotation.x = -0.55;
+      rig.thighL.rotation.x = -0.35; rig.thighR.rotation.x = -0.35;
+      rig.shinL.rotation.x = 0.62; rig.shinR.rotation.x = 0.62;
+      rig.torso.rotation.x = -0.28;
+      rig.torso.rotation.y = 0;
+      gkLift = -0.06;
     } else if (runW < 0.4) {
       // set position: crouched, arms out and ready, weight forward
       rig.uarmL.rotation.set(-0.35, 0, -0.85);
