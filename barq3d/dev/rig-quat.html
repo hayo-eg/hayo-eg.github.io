@@ -191,7 +191,8 @@ async function makeQuat(n){
     body.bind(skeleton, best.bindMatrix);
     body.frustumCulled = false;
     colourByBone(mg, skeleton.bones, KIT[s.team]);
-    const junk = []; c.traverse(o => { if (o.isMesh && o !== best) junk.push(o); });
+    // every original mesh goes: the merged body is a clone, so nothing is drawn twice
+    const junk = []; c.traverse(o => { if (o.isMesh) junk.push(o); });
     junk.forEach(m => m.parent && m.parent.remove(m));
     c.add(body);
     c.position.set(s.x, 0, s.z);
