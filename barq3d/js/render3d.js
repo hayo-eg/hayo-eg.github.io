@@ -1494,11 +1494,18 @@ function drawCrest(ctx, x, y, r, tm) {
 }
 
 // start pulling the detailed players while the menu is up, so a match opens
-// with them instead of capsules that pop in during the kickoff
-if (RIG_ON && window.RIG3D) {
-  const kick = function () { try { R3.rigPre = window.RIG3D.load({ cell: 0.035 }); } catch (e) {} };
-  if (window.requestIdleCallback) requestIdleCallback(kick, { timeout: 2500 });
-  else setTimeout(kick, 1200);
+// with them instead of capsules that pop in during the kickoff.
+// waits for three.js and the rig module, and clears itself on failure so the
+// match can load the rig fresh rather than inheriting a dead preload.
+if (RIG_ON) {
+  const kick = function () {
+    if (!window.THREE || !window.RIG3D) { setTimeout(kick, 250); return; }
+    try {
+      R3.rigPre = window.RIG3D.load({ cell: 0.035 });
+      R3.rigPre.then(function (info) { if (!info) R3.rigPre = null; });
+    } catch (e) { R3.rigPre = null; }
+  };
+  setTimeout(kick, 400);
 }
 
 window.__R3 = R3;
