@@ -225,6 +225,7 @@ window.RIG3D = (function () {
     };
     var M = measureBones(srcGeo, function (n) { return P(n) || new T.Vector3(); }, bones);
     var hipY = P('pelvis').y;
+    var ankleY = Math.max(P('foot_l').y, P('foot_r').y) + 0.035;
     var headP = P('Head') || P('head');
     var headR = (M['Head'] && M['Head'].r) || 0.098;
     var hairY = headP.y + headR * 0.52;
@@ -250,12 +251,13 @@ window.RIG3D = (function () {
       else if (/^thigh_/.test(nm)) {
         var A = /_l$/.test(nm) ? thL : thR;
         c = frac(A[0], A[1], x, y, z) < 0.45 ? cShorts : cSkin;
-      } else if (/^calf_/.test(nm)) c = cSocks;
-      else if (/^foot_/.test(nm)) c = cBoots;
+      } else if (/^calf_/.test(nm)) c = (y < ankleY) ? cBoots : cSocks;
+      else if (/^foot_|^toe|^ball_/.test(nm)) c = cBoots;
       else if (/^upperarm_/.test(nm)) {
         var B = /_l$/.test(nm) ? armL : armR;
         c = frac(B[0], B[1], x, y, z) < 0.62 ? cShirt : cSkin;
       } else if (nm === 'Head' || nm === 'head') c = (y > hairY) ? cHair : cSkin;
+      if (y < ankleY && !/^Head/.test(nm)) c = cBoots;
       col[v * 3] = c.r; col[v * 3 + 1] = c.g; col[v * 3 + 2] = c.b;
     }
     g.setAttribute('color', new T.BufferAttribute(col, 3));
@@ -396,14 +398,32 @@ window.RIG3D = (function () {
     mesh.bind(cloneSkel, cloneBind);
     mesh.frustumCulled = false;
     c.add(mesh);
+    // dive reach: both arms swing up and forward as the dive develops, applied
+    // after the mixer so the clip cannot overwrite it
+    var bm = {};
+    cloneSkel.bones.forEach(function (b) { bm[b.name] = b; });
+    var aL = bm['upperarm_l'] || bm['UpperArm_L'], aR = bm['upperarm_r'] || bm['UpperArm_R'];
+    var fL = bm['lowerarm_l'] || bm['LowerArm_L'], fR = bm['lowerarm_r'] || bm['LowerArm_R'];
+    var baseA = aL ? { l: aL.quaternion.clone(), r: aR.quaternion.clone(),
+                       fl: fL ? fL.quaternion.clone() : null, fr: fR ? fR.quaternion.clone() : null } : null;
+    var qx = new T.Quaternion(), AX = new T.Vector3(1, 0, 0);
+    function reach(e) {
+      if (!baseA || !aL) return;
+      qx.setFromAxisAngle(AX, -2.05 * e);
+      aL.quaternion.copy(baseA.l).multiply(qx);
+      aR.quaternion.copy(baseA.r).multiply(qx);
+      if (fL && baseA.fl) { fL.quaternion.copy(baseA.fl); }
+      if (fR && baseA.fr) { fR.quaternion.copy(baseA.fr); }
+    }
     var mixer = new T.AnimationMixer(c);
+    c.userData.reach = reach;
     var actions = {};
     Object.keys(clips).forEach(function (name) {
       var a = mixer.clipAction(clips[name]);
       a.enabled = true; a.setEffectiveWeight(0); a.play();
       actions[name] = a;
     });
-    return { group: c, mixer: mixer, actions: actions, cur: null, mesh: mesh };
+    return { group: c, mixer: mixer, actions: actions, cur: null, mesh: mesh, reach: reach };
   }
 
   // sim state -> clip
@@ -441,15 +461,24 @@ window.RIG3D = (function () {
       QL.setFromAxisAngle(XV, 0.16 * runW);
       pl.group.quaternion.multiply(QL);
     }
+    // Keeper dive, driven from the sim state rather than from a clip. The Roll
+    // clip that was supposed to carry it plays but its pose stays on his feet,
+    // so the dive is built here: a push off the ground, the body going over
+    // sideways toward the ball, and a reach with both arms.
     var diving = p.isGK && (p.diveT || 0) > 0.0001;
     if (diving) pl.diveClock = (pl.diveClock || 0) + dt; else pl.diveClock = 0;
-    if (diving) {
-      var d = pl.diveClock;
-      var push = Math.min(1, d / 0.10);                 // the push develops, it is not instant
-      QR.setFromAxisAngle(ZV, 0.34 * push);
+    var diveMax = Math.max(0.35, p._diveMax || 0.35);
+    var prog = diving ? Math.max(pl._prog || 0, 1 - (p.diveT || 0) / diveMax) : 0;
+    pl._prog = prog;
+    if (prog > 0) {
+      var push = Math.min(1, prog / 0.30);              // the push develops, it is not instant
+      var ease = push * push * (3 - 2 * push);
+      var side = (G.ball && (G.ball.y - p.y) < 0) ? -1 : 1;
+      QR.setFromAxisAngle(ZV, 1.28 * ease * side);      // over onto his side, toward the ball
       pl.group.quaternion.multiply(QR);
-      pl.group.position.y += 0.09 * Math.sin(Math.PI * Math.min(1, d / 0.34));   // off the ground, then down
-    }
+      pl.group.position.y += 0.34 * Math.sin(Math.PI * Math.min(1, 0.12 + prog * 0.88));
+      pl._reach = ease;                                 // arms lead the dive
+    } else pl._reach = 0;
 
     var want = clipFor(p, spd);
     if (want !== pl.cur) {
@@ -475,6 +504,7 @@ window.RIG3D = (function () {
       cur.setEffectiveTimeScale(ts);
     }
     pl.mixer.update(dt);
+    if (pl._reach && pl.reach) pl.reach(pl._reach);
   }
 
   return {
