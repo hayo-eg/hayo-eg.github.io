@@ -1067,7 +1067,7 @@ function rigFallback(why) {
 function initRigged() {
   if (!RIG_ON || R3.rigLoad || !window.RIG3D) return;
   R3.rigLoad = true;
-  window.RIG3D.load({ cell: 0.035 }).then(function (info) {
+  (R3.rigPre || window.RIG3D.load({ cell: 0.035 })).then(function (info) {
     if (!info) { rigFallback('load returned nothing'); return; }
     // build every player before touching the scene, so a half-built team can
     // never end up next to the capsules
@@ -1491,6 +1491,14 @@ function drawCrest(ctx, x, y, r, tm) {
     ctx.fillStyle = tm.c1; ctx.beginPath(); ctx.arc(0, 0, r * 0.16, 0, Math.PI * 2); ctx.fill();
   }
   ctx.restore();
+}
+
+// start pulling the detailed players while the menu is up, so a match opens
+// with them instead of capsules that pop in during the kickoff
+if (RIG_ON && window.RIG3D) {
+  const kick = function () { try { R3.rigPre = window.RIG3D.load({ cell: 0.035 }); } catch (e) {} };
+  if (window.requestIdleCallback) requestIdleCallback(kick, { timeout: 2500 });
+  else setTimeout(kick, 1200);
 }
 
 window.__R3 = R3;
