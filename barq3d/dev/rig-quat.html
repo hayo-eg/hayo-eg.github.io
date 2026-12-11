@@ -168,6 +168,34 @@ function tube(a, b, rTop, rBot, idx, seg){
 }
 
 // a football kit built on the real skeleton: shirt with sleeves, shorts, socks, boots
+// robust indexed concat: every piece keeps its own vertices and indices
+function concatIndexed(geos){
+  const attrs = ['position','normal','uv','skinIndex','skinWeight','color'];
+  let vTotal = 0, iTotal = 0;
+  for (const g of geos){
+    vTotal += g.attributes.position.count;
+    iTotal += g.index ? g.index.count : g.attributes.position.count;
+  }
+  const out = new THREE.BufferGeometry();
+  for (const a of attrs){
+    const first = geos[0].attributes[a];
+    if (!first) continue;
+    const arr = new (first.array.constructor)(vTotal * first.itemSize);
+    let off = 0;
+    for (const g of geos){ const at = g.attributes[a]; if (!at) continue; arr.set(at.array, off); off += at.array.length; }
+    out.setAttribute(a, new THREE.BufferAttribute(arr, first.itemSize));
+  }
+  const idx = new (geos[0].index.array.constructor)(iTotal);
+  let io = 0, vo = 0;
+  for (const g of geos){
+    const gi = g.index.array;
+    for (let k = 0; k < gi.length; k++) idx[io + k] = gi[k] + vo;
+    io += gi.length; vo += g.attributes.position.count;
+  }
+  out.setIndex(new THREE.BufferAttribute(idx, 1));
+  return out;
+}
+
 function stripAttrs(geo){
   const keep = ['position','normal','uv','skinIndex','skinWeight','color'];
   for (const k of Object.keys(geo.attributes)) if (keep.indexOf(k) < 0) geo.deleteAttribute(k);
@@ -198,7 +226,7 @@ function buildKit(root, skeleton, kit){
     parts.push(tintGeometry(skinTo(g, idx['foot_'+side], g.attributes.position.count), kit.boots));
   }
   parts.forEach(stripAttrs);
-  return mergeGeometries(parts, false);
+  return concatIndexed(parts);
 }
 
 async function makeQuat(n){
@@ -228,7 +256,7 @@ async function makeQuat(n){
     tintGeometry(mg, SKIN);
     if (KITON){
       const kitGeo = buildKit(c, best.skeleton, KIT[s.team]);
-      if (kitGeo) mg = mergeGeometries([stripAttrs(mg), kitGeo], false) || mg;
+      if (kitGeo){ mg = concatIndexed([stripAttrs(mg), kitGeo]); window.__kitOK = true; } else window.__kitOK = false;
     }
     const skeleton = best.skeleton;
     const body = new THREE.SkinnedMesh(mg, mat);

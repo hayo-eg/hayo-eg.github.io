@@ -17,7 +17,7 @@
 fetch('version.txt?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.text()}).then(function(v){v=v.trim();
 if(v&&v!==B){var k='barq3d_reload_'+v;if(!sessionStorage.getItem(k)){sessionStorage.setItem(k,'1');location.replace(location.pathname+'?v='+v)}}}).catch(function(){})})();
 </script>
-<link rel="stylesheet" href="style.css?v=20261211121000">
+<link rel="stylesheet" href="style.css?v=20261211122000">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -121,13 +121,13 @@ if(v&&v!==B){var k='barq3d_reload_'+v;if(!sessionStorage.getItem(k)){sessionStor
 
 <script type="importmap">{"imports":{"three":"./js/three.module.min.js"}}</script>
 <script type="module">import * as THREE from "three"; window.THREE = THREE; window.__threeReady = true;</script>
-<script src="js/data.js?v=20261211121000"></script>
-<script src="js/clubs3d.js?v=20261211121000"></script>
-<script src="js/audio.js?v=20261211121000"></script>
-<script src="js/game.js?v=20261211121000"></script>
-<script src="js/ai.js?v=20261211121000"></script>
-<script src="js/render3d.js?v=20261211121000"></script>
-<script src="js/ui3d.js?v=20261211121000"></script>
+<script src="js/data.js?v=20261211122000"></script>
+<script src="js/clubs3d.js?v=20261211122000"></script>
+<script src="js/audio.js?v=20261211122000"></script>
+<script src="js/game.js?v=20261211122000"></script>
+<script src="js/ai.js?v=20261211122000"></script>
+<script src="js/render3d.js?v=20261211122000"></script>
+<script src="js/ui3d.js?v=20261211122000"></script>
 
 </body>
 </html>
