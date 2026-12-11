@@ -112,13 +112,13 @@ window.RIG3D = (function () {
 
   // shirt with a torso profile: narrow waist, wider chest, tapered shoulders,
   // plus a collar, so it reads as a shirt from the front and the side
-  function shirtTube(a, b, boneA, boneB, seg, topR) {
+  function shirtTube(a, b, boneA, boneB, seg, topR, chestR, waistR) {
     var dir = new T.Vector3().subVectors(b, a), len = dir.length();
     var g = new T.CylinderGeometry(1, 1, len, seg, 8, true);
     var pos = g.attributes.position, i;
     for (i = 0; i < pos.count; i++) {
       var t = (pos.getY(i) + len / 2) / len;
-      var r = 0.170 + 0.060 * Math.sin(Math.PI * Math.min(1, t / 0.62));
+      var r = waistR * 1.02 + (chestR * 1.14 - waistR * 1.02) * Math.sin(Math.PI * Math.min(1, t / 0.62));
       if (t < 0.12) r *= 0.95;
       // shoulder yoke: the top of the shirt widens out to the arm roots so the
       // sleeve and the torso are one garment, not a tube with a gap at the deltoid
@@ -146,7 +146,69 @@ window.RIG3D = (function () {
     return g;
   }
 
-  function buildKit(root, skeleton, kit) {
+  // Measure the real body before clothing it: for every bone, the 82nd
+  // percentile distance of its own vertices from the bone axis. That gives the
+  // actual arm, thigh, calf and skull radius instead of guessed constants, so a
+  // sleeve is always wider than the arm inside it and skin cannot poke through.
+  function measureBones(srcGeo, P, bones) {
+    var pos = srcGeo.attributes.position;
+    var si = srcGeo.attributes.skinIndex.array, sw = srcGeo.attributes.skinWeight.array;
+    var groups = {}, v, k;
+    for (v = 0; v < pos.count; v++) {
+      var best = -1, bi = 0;
+      for (k = 0; k < 4; k++) { var w = sw[v * 4 + k]; if (w > best) { best = w; bi = si[v * 4 + k]; } }
+      var nm = bones[bi] && bones[bi].name;
+      if (!nm) continue;
+      (groups[nm] || (groups[nm] = [])).push([pos.getX(v), pos.getY(v), pos.getZ(v)]);
+    }
+    var out = {};
+    Object.keys(groups).forEach(function (nm) {
+      var g = groups[nm];
+      if (g.length < 6) return;
+      var bx = 0, by = 0, bz = 0, i;
+      for (i = 0; i < g.length; i++) { bx += g[i][0]; by += g[i][1]; bz += g[i][2]; }
+      bx /= g.length; by /= g.length; bz /= g.length;
+      var b = P(nm), dx = bx - b.x, dy = by - b.y, dz = bz - b.z;
+      var L = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+      dx /= L; dy /= L; dz /= L;
+      var ds = [];
+      for (i = 0; i < g.length; i++) {
+        var vx = g[i][0] - b.x, vy = g[i][1] - b.y, vz = g[i][2] - b.z;
+        var t = vx * dx + vy * dy + vz * dz;
+        var px = vx - t * dx, py = vy - t * dy, pz = vz - t * dz;
+        ds.push(Math.sqrt(px * px + py * py + pz * pz));
+      }
+      ds.sort(function (a, c) { return a - c; });
+      out[nm] = { r: ds[Math.min(ds.length - 1, Math.floor(ds.length * 0.82))], len: L };
+    });
+    return out;
+  }
+
+  // tube from a to b with the skin weights blended along the axis (not along
+  // world Y), so a sleeve can belong to the torso at its top edge and to the
+  // arm at its hem and still bend in the middle
+  function axisTube(a, b, rTop, rBot, boneA, boneB, seg) {
+    var dir = new T.Vector3().subVectors(b, a), len = dir.length() || 0.001;
+    var g = new T.CylinderGeometry(rTop, rBot, len, seg || 10, 1, true);
+    g.translate(0, len / 2, 0);
+    var q = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), dir.clone().normalize());
+    g.applyQuaternion(q);
+    g.translate(a.x, a.y, a.z);
+    var pos = g.attributes.position, n = pos.count, i;
+    var si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+    var ux = dir.x / len, uy = dir.y / len, uz = dir.z / len;
+    for (i = 0; i < n; i++) {
+      var vx = pos.getX(i) - a.x, vy = pos.getY(i) - a.y, vz = pos.getZ(i) - a.z;
+      var t = Math.max(0, Math.min(1, (vx * ux + vy * uy + vz * uz) / len));
+      var e = t * t * (3 - 2 * t);
+      si[i * 4] = boneA; si[i * 4 + 1] = boneB; sw[i * 4] = 1 - e; sw[i * 4 + 1] = e;
+    }
+    g.setAttribute('skinIndex', new T.BufferAttribute(si, 4));
+    g.setAttribute('skinWeight', new T.BufferAttribute(sw, 4));
+    return g;
+  }
+
+  function buildKit(root, skeleton, kit, srcGeo) {
     var HAIR = 0x241a12;
     root.updateMatrixWorld(true);
     var idx = {}, bones = skeleton.bones, i;
@@ -154,47 +216,61 @@ window.RIG3D = (function () {
     bones.forEach(function (b) { b.updateWorldMatrix(true, false); });
     var P = function (n) { return root.worldToLocal(bones[idx[n]].getWorldPosition(new T.Vector3())); };
     var mid = function (a, b, t) { return a.clone().lerp(b, t === undefined ? 0.5 : t); };
+    var M = srcGeo ? measureBones(srcGeo, P, bones) : {};
+    var R = function (n, fb) { return (M[n] && M[n].r) ? Math.max(M[n].r, fb) : fb; };
+
     var pelvis = P('pelvis'), sp3 = P('spine_03');
     var hip = pelvis.clone(); hip.y -= 0.10;
     var shoulder = sp3.clone(); shoulder.y += 0.13;
-    var armL = P('upperarm_l'), armR = P('upperarm_r');
-    var halfW = Math.max(Math.abs(armL.x), Math.abs(armR.x));
     var parts = [];
-    parts.push(tint(shirtTube(hip, shoulder, idx['pelvis'], idx['spine_02'], 18, Math.max(0.165, halfW * 1.02)), kit.shirt));
-    // rounded shoulder cap on each arm root: fills the deltoid so no skin shows
-    // between the torso and the sleeve, on any kit colour
+
+    var chestR = R('spine_02', 0.150), waistR = R('spine_01', 0.135);
+    var armR = Math.max(R('upperarm_l', 0.052), R('upperarm_r', 0.052));
+    var clavW = Math.max(Math.abs(P('clavicle_l').x), Math.abs(P('clavicle_r').x));
+    var topR = Math.max(clavW + armR * 0.85, chestR * 1.16);
+    parts.push(tint(shirtTube(hip, shoulder, idx['pelvis'], idx['spine_02'], 18, topR, chestR, waistR), kit.shirt));
+
+    // sleeve: starts inside the torso and runs past the deltoid, wider than the
+    // measured arm at every point. Top belongs to the spine, hem to the arm, so
+    // it bends with the shoulder instead of swinging out as a pad.
     ['l', 'r'].forEach(function (side) {
-      var up = P('upperarm_' + side), lo = P('lowerarm_' + side);
-      var cap = new T.SphereGeometry(0.104, 12, 9);
-      cap.scale(1.08, 0.96, 1.04);
-      cap.translate(up.x, up.y + 0.02, up.z);
-      parts.push(tint(skinTo(cap, idx['upperarm_' + side], cap.attributes.position.count), kit.shirt));
-      // sleeve starts at the clavicle, not at the arm root, so it is one piece
-      // with the torso instead of a patch sitting on the deltoid
-      var cl = P('clavicle_' + side);
-      var s0 = mid(cl, up, 0.35);
-      parts.push(tint(tube(s0, mid(up, lo, 0.94), 0.104, 0.079, idx['upperarm_' + side], 10), kit.shirt));
+      var cl = P('clavicle_' + side), up = P('upperarm_' + side), lo = P('lowerarm_' + side);
+      var s0 = mid(cl, up, 0.42), s1 = mid(up, lo, 0.58);
+      parts.push(tint(axisTube(s0, s1, armR * 1.42, armR * 1.20, idx['spine_02'], idx['upperarm_' + side], 12), kit.shirt));
     });
-    var collarBase = shoulder.clone(); collarBase.y -= 0.06;
-    parts.push(tint(tube(collarBase, shoulder, 0.064, 0.058, idx['spine_02'], 10), kit.shirt));
+
+    var collarBase = shoulder.clone(); collarBase.y -= 0.055;
+    parts.push(tint(tube(collarBase, shoulder, 0.062, 0.055, idx['spine_02'], 10), kit.shirt));
+
+    var waist = pelvis.clone(); waist.y += 0.06;
+    var hipR = R('pelvis', 0.19);
+    parts.push(tint(tube(hip, waist, hipR * 1.08, hipR * 1.06, idx['pelvis'], 14), kit.shorts));
+
+    ['l', 'r'].forEach(function (side) {
+      var th = P('thigh_' + side), ca = P('calf_' + side), ft = P('foot_' + side);
+      var thR = R('thigh_' + side, 0.082), caR = R('calf_' + side, 0.058), ftR = R('foot_' + side, 0.045);
+      parts.push(tint(tube(th, mid(th, ca, 0.52), thR * 1.24, thR * 1.10, idx['thigh_' + side], 10), kit.shorts));
+      parts.push(tint(tube(mid(th, ca, 0.60), ft, caR * 1.22, caR * 1.10, idx['calf_' + side], 10), kit.socks));
+      var bw = Math.max(0.10, ftR * 2.5), bl = Math.max(0.26, ftR * 5.6);
+      var g = new T.BoxGeometry(bw, bw * 1.15, bl);
+      g.translate(ft.x, ft.y - bw * 0.62, ft.z + bl * 0.16);
+      parts.push(tint(skinTo(g, idx['foot_' + side], g.attributes.position.count), kit.boots));
+    });
+
+    // hair: a crown cap that starts behind the hairline, sized to the real skull
     var HEADB = idx['Head'] !== undefined ? idx['Head'] : idx['head'];
     if (HEADB !== undefined) {
       var hd = P(HEADB === idx['Head'] ? 'Head' : 'head');
-      var hair = new T.SphereGeometry(0.107, 14, 10, 0, Math.PI * 2, 0, 1.48);
-      hair.scale(1.0, 0.98, 1.04);
-      hair.translate(hd.x, hd.y + 0.052, hd.z - 0.006);
+      var hr = R('Head', 0.098);
+      // sit the cap on the crown: the measured centroid of the head verts is the
+      // skull centre, so the cap is centred just above it and stops above the brow
+      var hoff = (M['Head'] && M['Head'].len) ? M['Head'].len * 0.92 : hr * 1.1;
+      var hair = new T.SphereGeometry(hr * 1.07, 16, 12, 0, Math.PI * 2, 0, 1.34);
+      hair.scale(1.0, 1.0, 1.04);
+      hair.translate(hd.x, hd.y + hoff, hd.z - hr * 0.06);
       parts.push(tint(skinTo(hair, HEADB, hair.attributes.position.count), HAIR));
     }
-    var waist = pelvis.clone(); waist.y += 0.06;
-    parts.push(tint(tube(hip, waist, 0.207, 0.203, idx['pelvis'], 12), kit.shorts));
-    ['l', 'r'].forEach(function (side) {
-      var th = P('thigh_' + side), ca = P('calf_' + side), ft = P('foot_' + side);
-      parts.push(tint(tube(th, mid(th, ca, 0.55), 0.132, 0.112, idx['thigh_' + side], 9), kit.shorts));
-      parts.push(tint(tube(mid(th, ca, 0.62), ft, 0.077, 0.060, idx['calf_' + side], 9), kit.socks));
-      var g = new T.BoxGeometry(0.118, 0.155, 0.30);
-      g.translate(ft.x, ft.y - 0.085, ft.z + 0.06);
-      parts.push(tint(skinTo(g, idx['foot_' + side], g.attributes.position.count), kit.boots));
-    });
+
     parts.forEach(stripAttrs);
     return concatIndexed(parts);
   }
@@ -261,7 +337,7 @@ window.RIG3D = (function () {
     var junk = [];
     c.traverse(function (o) { if (o.isMesh) junk.push(o); });
     junk.forEach(function (m) { if (m.parent) m.parent.remove(m); });
-    var geo = concatIndexed([tint(srcGeo.clone(), kit.skin), buildKit(c, cloneSkel, kit)]);
+    var geo = concatIndexed([tint(srcGeo.clone(), kit.skin), buildKit(c, cloneSkel, kit, srcGeo)]);
     var mesh = new T.SkinnedMesh(geo, new T.MeshLambertMaterial({ vertexColors: true }));
     mesh.bind(cloneSkel, cloneBind);
     mesh.frustumCulled = false;
