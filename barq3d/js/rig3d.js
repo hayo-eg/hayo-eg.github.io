@@ -1,0 +1,253 @@
+/* BARQ FC 3D - rigged players (Quaternius Universal Base Characters, CC0).
+   One skinned mesh per player, kit geometry built on the real skeleton, and a
+   handful of retargeted clips packed into data/anim.bin. Everything here is
+   behind the ?rig=1 flag; the instanced capsule players stay as the fallback. */
+'use strict';
+
+window.RIG3D = (function () {
+  var T = null;
+  var bodyScene = null, clips = null, ready = false, failed = false;
+  var srcGeo = null, srcSkel = null, srcBind = null, cloneFn = null;
+  var KIT = [
+    { shirt: 0xc0392b, shorts: 0xf2f2f2, socks: 0xc0392b, boots: 0x141414, skin: 0xc98d63 },
+    { shirt: 0xf2f2f2, shorts: 0xc0392b, socks: 0xf2f2f2, boots: 0x141414, skin: 0xc98d63 }
+  ];
+
+  function tint(geo, hex) {
+    var n = geo.attributes.position.count, col = new Float32Array(n * 3), c = new T.Color(hex);
+    for (var v = 0; v < n; v++) { col[v * 3] = c.r; col[v * 3 + 1] = c.g; col[v * 3 + 2] = c.b; }
+    geo.setAttribute('color', new T.BufferAttribute(col, 3));
+    return geo;
+  }
+  function skinTo(geo, idx, count) {
+    var si = new Uint16Array(count * 4), sw = new Float32Array(count * 4);
+    for (var v = 0; v < count; v++) { si[v * 4] = idx; sw[v * 4] = 1; }
+    geo.setAttribute('skinIndex', new T.BufferAttribute(si, 4));
+    geo.setAttribute('skinWeight', new T.BufferAttribute(sw, 4));
+    return geo;
+  }
+  function tube(a, b, rTop, rBot, idx, seg) {
+    var dir = new T.Vector3().subVectors(b, a), len = dir.length();
+    var g = new T.CylinderGeometry(rTop, rBot, len, seg || 8, 1, true);
+    g.translate(0, len / 2, 0);
+    g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), dir.clone().normalize()));
+    g.translate(a.x, a.y, a.z);
+    return skinTo(g, idx, g.attributes.position.count);
+  }
+  function tubeBlend(a, b, rTop, rBot, boneA, boneB, seg) {
+    var g = tube(a, b, rTop, rBot, boneA, seg);
+    var pos = g.attributes.position, n = pos.count;
+    var si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+    var y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y), span = Math.max(0.001, y1 - y0);
+    for (var v = 0; v < n; v++) {
+      var t = Math.min(1, Math.max(0, (pos.getY(v) - y0) / span));
+      si[v * 4] = boneA; si[v * 4 + 1] = boneB; sw[v * 4] = 1 - t; sw[v * 4 + 1] = t;
+    }
+    g.setAttribute('skinIndex', new T.BufferAttribute(si, 4));
+    g.setAttribute('skinWeight', new T.BufferAttribute(sw, 4));
+    return g;
+  }
+  function stripAttrs(geo) {
+    var keep = ['position', 'normal', 'uv', 'skinIndex', 'skinWeight', 'color'];
+    for (var k in geo.attributes) if (keep.indexOf(k) < 0) geo.deleteAttribute(k);
+    return geo;
+  }
+  function concatIndexed(geos) {
+    var attrs = ['position', 'normal', 'uv', 'skinIndex', 'skinWeight', 'color'];
+    var vTotal = 0, iTotal = 0, i;
+    for (i = 0; i < geos.length; i++) { vTotal += geos[i].attributes.position.count; iTotal += geos[i].index.count; }
+    var out = new T.BufferGeometry();
+    for (var a = 0; a < attrs.length; a++) {
+      var name = attrs[a], first = geos[0].attributes[name];
+      if (!first) continue;
+      var arr = new first.array.constructor(vTotal * first.itemSize), off = 0;
+      for (i = 0; i < geos.length; i++) {
+        var at = geos[i].attributes[name];
+        if (!at) continue;
+        arr.set(at.array, off); off += at.array.length;
+      }
+      out.setAttribute(name, new T.BufferAttribute(arr, first.itemSize));
+    }
+    var idx = new geos[0].index.array.constructor(iTotal), io = 0, vo = 0;
+    for (i = 0; i < geos.length; i++) {
+      var gi = geos[i].index.array;
+      for (var k = 0; k < gi.length; k++) idx[io + k] = gi[k] + vo;
+      io += gi.length; vo += geos[i].attributes.position.count;
+    }
+    out.setIndex(new T.BufferAttribute(idx, 1));
+    return out;
+  }
+
+  // vertex clustering: one representative vertex per cell keeps the skin
+  // attributes, so the decimated body still skins correctly
+  function decimate(geo, cell) {
+    var pos = geo.attributes.position, n = pos.count;
+    var seen = {}, remap = new Int32Array(n), reps = [], i;
+    for (i = 0; i < n; i++) {
+      var k = Math.round(pos.getX(i) / cell) + ',' + Math.round(pos.getY(i) / cell) + ',' + Math.round(pos.getZ(i) / cell);
+      var r = seen[k];
+      if (r === undefined) { r = reps.length; seen[k] = r; reps.push(i); }
+      remap[i] = r;
+    }
+    var out = new T.BufferGeometry();
+    ['position', 'normal', 'uv', 'skinIndex', 'skinWeight', 'color'].forEach(function (name) {
+      var src = geo.attributes[name];
+      if (!src) return;
+      var arr = new src.array.constructor(reps.length * src.itemSize);
+      for (var v = 0; v < reps.length; v++) {
+        for (var c = 0; c < src.itemSize; c++) arr[v * src.itemSize + c] = src.array[reps[v] * src.itemSize + c];
+      }
+      out.setAttribute(name, new T.BufferAttribute(arr, src.itemSize));
+    });
+    var si = geo.index.array, tri = [];
+    for (i = 0; i < si.length; i += 3) {
+      var a = remap[si[i]], b = remap[si[i + 1]], c2 = remap[si[i + 2]];
+      if (a === b || b === c2 || a === c2) continue;
+      tri.push(a, b, c2);
+    }
+    out.setIndex(new T.BufferAttribute(new Uint32Array(tri), 1));
+    out.computeVertexNormals();
+    return out;
+  }
+
+  function buildKit(root, skeleton, kit) {
+    root.updateMatrixWorld(true);
+    var idx = {}, bones = skeleton.bones, i;
+    for (i = 0; i < bones.length; i++) idx[bones[i].name] = i;
+    bones.forEach(function (b) { b.updateWorldMatrix(true, false); });
+    var P = function (n) { return root.worldToLocal(bones[idx[n]].getWorldPosition(new T.Vector3())); };
+    var mid = function (a, b, t) { return a.clone().lerp(b, t === undefined ? 0.5 : t); };
+    var pelvis = P('pelvis'), sp3 = P('spine_03');
+    var hip = pelvis.clone(); hip.y -= 0.10;
+    var shoulder = sp3.clone(); shoulder.y += 0.05;
+    var parts = [];
+    parts.push(tint(tubeBlend(hip, shoulder, 0.205, 0.195, idx['pelvis'], idx['spine_02'], 12), kit.shirt));
+    ['l', 'r'].forEach(function (side) {
+      var up = P('upperarm_' + side), lo = P('lowerarm_' + side);
+      parts.push(tint(tube(up, mid(up, lo, 0.92), 0.092, 0.074, idx['upperarm_' + side], 8), kit.shirt));
+    });
+    var waist = pelvis.clone(); waist.y += 0.06;
+    parts.push(tint(tube(hip, waist, 0.207, 0.203, idx['pelvis'], 12), kit.shorts));
+    ['l', 'r'].forEach(function (side) {
+      var th = P('thigh_' + side), ca = P('calf_' + side), ft = P('foot_' + side);
+      parts.push(tint(tube(th, mid(th, ca, 0.55), 0.132, 0.112, idx['thigh_' + side], 9), kit.shorts));
+      parts.push(tint(tube(mid(th, ca, 0.62), ft, 0.077, 0.060, idx['calf_' + side], 9), kit.socks));
+      var g = new T.BoxGeometry(0.10, 0.07, 0.235);
+      g.translate(ft.x, ft.y - 0.04, ft.z + 0.03);
+      parts.push(tint(skinTo(g, idx['foot_' + side], g.attributes.position.count), kit.boots));
+    });
+    parts.forEach(stripAttrs);
+    return concatIndexed(parts);
+  }
+
+  function parseAnim(buf) {
+    var dv = new DataView(buf);
+    var magic = String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
+    if (magic !== 'BQAN') throw new Error('bad anim file');
+    var jl = dv.getUint32(4, true);
+    var json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, jl)));
+    var f32 = new Float32Array(buf, 8 + jl);
+    var out = {};
+    json.clips.forEach(function (c) {
+      var tracks = c.tracks.map(function (t) {
+        var times = f32.slice(t.tOff, t.tOff + t.tCount);
+        var vals = f32.slice(t.vOff, t.vOff + t.vCount);
+        var name = t.node + '.' + (t.path === 'quaternion' ? 'quaternion' : 'position');
+        return t.path === 'quaternion'
+          ? new T.QuaternionKeyframeTrack(name, times, vals)
+          : new T.VectorKeyframeTrack(name, times, vals);
+      });
+      out[c.name] = new T.AnimationClip(c.name, c.duration, tracks);
+    });
+    return out;
+  }
+
+  async function load(opts) {
+    opts = opts || {};
+    try {
+      T = window.THREE;
+      var glm = await import('./rig/GLTFLoader.js');
+      var skm = await import('./rig/SkeletonUtils.js');
+      cloneFn = skm.clone;
+      var v = (window.BARQ_V || '');
+      var gltf = await new glm.GLTFLoader().loadAsync('data/body_flat.gltf' + (v ? '?v=' + v : ''));
+      bodyScene = gltf.scene;
+      var best = null;
+      bodyScene.traverse(function (o) {
+        if (o.isSkinnedMesh && (!best || o.geometry.attributes.position.count > best.geometry.attributes.position.count)) best = o;
+      });
+      if (!best) throw new Error('no skinned body');
+      srcSkel = best.skeleton; srcBind = best.bindMatrix;
+      var base = stripAttrs(best.geometry.clone());
+      srcGeo = decimate(base, opts.cell || 0.035);
+      var buf = await (await fetch('data/anim.bin' + (v ? '?v=' + v : ''))).arrayBuffer();
+      clips = parseAnim(buf);
+      ready = true;
+      return { tris: srcGeo.index.count / 3, verts: srcGeo.attributes.position.count };
+    } catch (e) {
+      failed = true;
+      console.warn('RIG3D load failed', e);
+      return null;
+    }
+  }
+
+  function makePlayer(team) {
+    if (!ready) return null;
+    var kit = KIT[team % KIT.length];
+    var c = cloneFn(bodyScene);
+    var junk = [];
+    c.traverse(function (o) { if (o.isMesh) junk.push(o); });
+    junk.forEach(function (m) { if (m.parent) m.parent.remove(m); });
+    var geo = concatIndexed([tint(srcGeo.clone(), kit.skin), buildKit(c, srcSkel, kit)]);
+    var mesh = new T.SkinnedMesh(geo, new T.MeshLambertMaterial({ vertexColors: true }));
+    mesh.bind(srcSkel, srcBind);
+    mesh.frustumCulled = false;
+    c.add(mesh);
+    var mixer = new T.AnimationMixer(c);
+    var actions = {};
+    Object.keys(clips).forEach(function (name) {
+      var a = mixer.clipAction(clips[name]);
+      a.enabled = true; a.setEffectiveWeight(0); a.play();
+      actions[name] = a;
+    });
+    return { group: c, mixer: mixer, actions: actions, cur: null, mesh: mesh };
+  }
+
+  // sim state -> clip
+  function clipFor(p, spd) {
+    if (p.isGK) {
+      if ((p.diveT || 0) > 0.0001) return 'Roll';
+      if ((p.hold || 0) > 0) return 'Crouch_Idle_Loop';
+      if ((p._gkRec || 0) > 0) return 'Jump_Land';
+    }
+    if (spd > 150) return 'Sprint_Loop';
+    if (spd > 25) return 'Jog_Fwd_Loop';
+    return 'Idle_Loop';
+  }
+
+  function update(pl, p, dt) {
+    var spd = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
+    var want = clipFor(p, spd);
+    if (want !== pl.cur) {
+      var prev = pl.cur && pl.actions[pl.cur];
+      var next = pl.actions[want];
+      if (next) {
+        next.reset(); next.setEffectiveWeight(1); next.play();
+        if (prev) prev.setEffectiveWeight(0);
+        next.setLoop((want === 'Roll' || want === 'Jump_Land') ? T.LoopOnce : T.LoopRepeat, Infinity);
+        next.clampWhenFinished = true;
+        next.setEffectiveTimeScale(want === 'Roll' ? 1.6 : (want === 'Jump_Land' ? 1.2 : (want === 'Sprint_Loop' ? 1.15 : 1.0)));
+      }
+      pl.cur = want;
+    }
+    pl.mixer.update(dt);
+  }
+
+  return {
+    load: load,
+    makePlayer: makePlayer,
+    update: update,
+    get ready() { return ready; },
+    get failed() { return failed; }
+  };
+})();

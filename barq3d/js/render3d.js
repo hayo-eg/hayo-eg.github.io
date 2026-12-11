@@ -5,6 +5,9 @@
    (13 draw calls total) and posed per frame from the sim state. */
 'use strict';
 
+// rigged players (Quaternius, CC0) behind ?rig=1; capsules stay the fallback
+const RIG_ON = /[?&]rig=1/.test(location.search);
+
 const R3 = {
   touch: false, vw: 800, vh: 450, dpr: 1, ready: false,
   renderer: null, scene: null, cam: null, pcam: null, cardMesh: null, _cardRef: null, _cardT: 0,
@@ -979,8 +982,27 @@ function poseRig(rig, p, dt, now) {
   rig.root.updateMatrixWorld(true);
 }
 
+function initRigged() {
+  if (!RIG_ON || R3.rigLoad || !window.RIG3D) return;
+  R3.rigLoad = true;
+  window.RIG3D.load({ cell: 0.035 }).then(function (info) {
+    if (!info) { console.warn('RIG3D unavailable, keeping capsules'); return; }
+    R3.rigPlayers = [];
+    for (let i = 0; i < RIG_N; i++) {
+      const pl = window.RIG3D.makePlayer(i);
+      if (!pl) return;
+      R3.scene.add(pl.group);
+      R3.rigPlayers.push(pl);
+    }
+    for (const name of RIG_PARTS) rigIM[name].visible = false;
+    R3.rigInfo = info;
+    console.log('RIG3D ready: ' + Math.round(info.tris) + ' tris per player, ' + info.verts + ' verts');
+  });
+}
+
 function syncPlayers(dt, now) {
   const THREE = window.THREE;
+  initRigged();
   const kits = kitColors(THREE);
   if (!R3._skins) {
     R3._skins = SKIN.map(c => new THREE.Color(c));
@@ -1005,6 +1027,12 @@ function syncPlayers(dt, now) {
       rig.root.updateMatrixWorld(true);
     } else {
       poseRig(rig, p, dt, now);
+      if (R3.rigPlayers && R3.rigPlayers[i]) {
+        const pl = R3.rigPlayers[i];
+        pl.group.position.copy(rig.root.position);
+        pl.group.quaternion.copy(rig.root.quaternion);
+        window.RIG3D.update(pl, p, dt);
+      }
     }
     for (const name of RIG_PARTS) {
       const im = rigIM[name];
