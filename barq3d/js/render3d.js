@@ -1303,8 +1303,10 @@ function updateCamera(dt) {
     const visH = 2 * Math.sqrt(camY * camY + camZOff * camZOff) * Math.tan(fovDeg * Math.PI / 360);
     const bAspect = R3.vw / Math.max(1, R3.vh);
     const visW = visH * bAspect;
-    const limX = Math.max(0, (P.L * SC) / 2 - visW / 2 + 6);
-    const limZ = Math.max(0, (P.W * SC) / 2 - visH / 2 + 2);
+    // the camera has to be able to reach the goal mouth, or the goal he is
+    // shooting at sits off the edge of the frame when the ball is in the box
+    const limX = Math.max(0, (P.L * SC) / 2 - visW / 2 + 18);
+    const limZ = Math.max(0, (P.W * SC) / 2 - visH / 2 + 8);
     R3.cx = Math.max(-limX, Math.min(limX, R3.cx));
     R3.cz = Math.max(-limZ, Math.min(limZ, R3.cz));
     if (R3.pcam.fov !== fovDeg) { R3.pcam.fov = fovDeg; R3.pcam.updateProjectionMatrix(); }
