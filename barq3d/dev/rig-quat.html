@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>BARQ 3D - Quaternius rig</title>
+<style>
+ html,body{margin:0;height:100%;background:#0a0f1a;color:#dfe8f5;font:13px/1.45 system-ui,sans-serif;overflow:hidden}
+ #c{display:block;width:100vw;height:100vh}
+ #out{position:fixed;top:0;right:0;left:0;padding:8px 10px;background:#0d1524e6;white-space:pre-wrap;font:11px/1.45 ui-monospace,monospace;direction:ltr;text-align:left}
+</style></head><body>
+<canvas id="c"></canvas><div id="out">loading...</div>
+<script type="importmap">{"imports":{"three":"../js/three.module.min.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from './rig/GLTFLoader.js';
+import { clone as skinClone } from './rig/SkeletonUtils.js';
+import { mergeGeometries } from './rig/BufferGeometryUtils.js';
+
+const Q = new URLSearchParams(location.search);
+const MODE = Q.get('mode') || 'quat';         // quat | capsules
+const N    = parseInt(Q.get('n') || '22', 10);
+const LOAD = parseFloat(Q.get('load') || '0');
+const WARM = parseInt(Q.get('warm') || '60', 10);
+const FRAMES = parseInt(Q.get('frames') || '240', 10);
+const CLIP = Q.get('clip') || 'Jog_Fwd_Loop';
+const CAM  = Q.get('cam') || 'match';
+const out = document.getElementById('out');
+const log = s => { out.textContent = s; };
+
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:false, powerPreference:'high-performance' });
+renderer.setPixelRatio(1);
+renderer.setSize(innerWidth, innerHeight, false);
+const gl = renderer.getContext();
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b1220);
+const P = { L: 105, W: 64 };
+const cam = new THREE.PerspectiveCamera(40, innerWidth/innerHeight, 0.1, 500);
+if (CAM === 'close') { cam.position.set(-44, 2.2, 14); cam.lookAt(-48, 1.2, 6); cam.fov = 34; cam.updateProjectionMatrix(); }
+else { cam.position.set(0, 12, 26); cam.lookAt(0, 0, 0); }
+scene.add(new THREE.HemisphereLight(0xbcd6ff, 0x2a3345, 1.0));
+const sun = new THREE.DirectionalLight(0xffffff, 1.45); sun.position.set(18, 30, 14); scene.add(sun);
+
+// ---- pitch: mown stripes + markings, drawn once to a canvas texture ----
+function pitchTexture(){
+  const W = 1024, H = 640, cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const x = cv.getContext('2d');
+  x.fillStyle = '#2f6b34'; x.fillRect(0,0,W,H);
+  const stripes = 16;
+  for (let i = 0; i < stripes; i++){ if (i % 2) continue;
+    x.fillStyle = '#356f39'; x.fillRect(i*W/stripes, 0, W/stripes, H); }
+  x.strokeStyle = 'rgba(255,255,255,0.82)'; x.lineWidth = 4;
+  const m = 26;
+  x.strokeRect(m, m, W-2*m, H-2*m);
+  x.beginPath(); x.moveTo(W/2, m); x.lineTo(W/2, H-m); x.stroke();
+  x.beginPath(); x.arc(W/2, H/2, H*0.14, 0, Math.PI*2); x.stroke();
+  // penalty areas
+  const paW = W*0.145, paH = H*0.55;
+  x.strokeRect(m, (H-paH)/2, paW, paH);
+  x.strokeRect(W-m-paW, (H-paH)/2, paW, paH);
+  const gW = W*0.052, gH = H*0.26;
+  x.strokeRect(m, (H-gH)/2, gW, gH);
+  x.strokeRect(W-m-gW, (H-gH)/2, gW, gH);
+  const t = new THREE.CanvasTexture(cv);
+  t.anisotropy = 4;
+  return t;
+}
+const pitch = new THREE.Mesh(new THREE.PlaneGeometry(P.L, P.W),
+  new THREE.MeshLambertMaterial({ map: pitchTexture() }));
+pitch.rotation.x = -Math.PI/2; scene.add(pitch);
+
+// ---- capsule baseline (same 13-part instanced rig as the other benchmark) ----
+function makeCapsules(n){
+  const g = new THREE.Group();
+  const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  const parts = [
+    ['capsule',0.26,0.55,[0,1.15,0]],['sphere',0.15,0,[0,1.62,0]],
+    ['capsule',0.09,0.42,[-0.12,0.42,0]],['capsule',0.09,0.42,[0.12,0.42,0]],
+    ['capsule',0.09,0.42,[-0.32,1.05,0]],['capsule',0.09,0.42,[0.32,1.05,0]],
+    ['capsule',0.08,0.36,[-0.12,0.05,0]],['capsule',0.08,0.36,[0.12,0.05,0]],
+    ['capsule',0.08,0.36,[-0.32,0.55,0]],['capsule',0.08,0.36,[0.32,0.55,0]],
+    ['box',0.12,0.12,[0,1.05,0]],['box',0.1,0.1,[-0.2,0.85,0]],['box',0.1,0.1,[0.2,0.85,0]]
+  ];
+  parts.forEach(([kind,a,b]) => {
+    const geo = kind === 'capsule' ? new THREE.CapsuleGeometry(a,b,3,6)
+              : kind === 'sphere'  ? new THREE.SphereGeometry(a,8,6) : new THREE.BoxGeometry(a,b,a);
+    const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; g.add(m);
+  });
+  const d = new THREE.Object3D();
+  const spots = formation(n);
+  for (let i = 0; i < n; i++){
+    const s = spots[i];
+    g.children.forEach((m,k) => { const o = parts[k][3];
+      d.position.set(s.x+o[0], o[1], s.z+o[2]); d.rotation.set(0, s.rot, 0); d.updateMatrix(); m.setMatrixAt(i, d.matrix); });
+  }
+  g.children.forEach(m => m.instanceMatrix.needsUpdate = true);
+  return g;
+}
+
+// ---- 22 spots in a 4-4-2 shape, two teams, both facing their own goal ----
+function formation(n){
+  const f = [[-46,0],[-36,-9],[-36,-3],[-36,3],[-36,9],[-24,-10],[-24,-3.5],[-24,3.5],[-24,10],[-12,-5],[-12,5]];
+  const out = [];
+  for (let i = 0; i < n; i++){
+    const k = i % 11, side = i < 11 ? -1 : 1;
+    const p = f[k];
+    out.push({ x: p[0] * side, z: p[1] * (side === 1 ? -1 : 1), rot: side === -1 ? Math.PI/2 : -Math.PI/2, team: i < 11 ? 0 : 1 });
+  }
+  return out;
+}
+
+// ---- Quaternius body: one skinned mesh, flat kit colours from the bone each vertex follows ----
+const KIT = [
+  { shirt: 0xc0392b, shorts: 0xf2f2f2, socks: 0xc0392b },  // Al Ahly red
+  { shirt: 0xf2f2f2, shorts: 0xc0392b, socks: 0xf2f2f2 }   // Zamalek white
+];
+const SKIN = 0xc98d63;
+
+function colourByBone(geo, bones, kit){
+  const si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight, pos = geo.attributes.position;
+  const col = new Float32Array(pos.count * 3);
+  const c = new THREE.Color();
+  const isShirt = /spine|clavicle|upperarm|lowerarm|neck|pelvis/i;
+  const isShorts = /thigh/i;
+  const isSocks = /calf|foot|ball/i;
+  const isSkin = /head|hand/i;
+  for (let v = 0; v < pos.count; v++){
+    let best = 0, bw = -1;
+    for (let k = 0; k < 4; k++){ const w = sw.getComponent(v,k); if (w > bw){ bw = w; best = si.getComponent(v,k); } }
+    const name = (bones[best] && bones[best].name) || '';
+    if (isSkin.test(name)) c.setHex(SKIN);
+    else if (isShirt.test(name)) c.setHex(kit.shirt);
+    else if (isShorts.test(name)) c.setHex(kit.shorts);
+    else if (isSocks.test(name)) c.setHex(kit.socks);
+    else c.setHex(kit.shirt);
+    col[v*3] = c.r; col[v*3+1] = c.g; col[v*3+2] = c.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+}
+
+async function makeQuat(n){
+  const loader = new GLTFLoader();
+  const [bodyGltf, animGltf] = await Promise.all([
+    loader.loadAsync('./q/body_flat.gltf'),
+    loader.loadAsync('./q/UAL1.glb')
+  ]);
+  const clips = animGltf.animations;
+  const clip = clips.find(c => c.name === CLIP) || clips.find(c => /Jog_Fwd_Loop/.test(c.name)) || clips[0];
+  const src = bodyGltf.scene;
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const spots = formation(n);
+  const g = new THREE.Group();
+  const mixers = [];
+  let tris = 0;
+  for (let i = 0; i < n; i++){
+    const s = spots[i];
+    const c = skinClone(src);
+    const keep = [];
+    c.traverse(o => { if (o.isSkinnedMesh && /Sphere/.test(o.name)) keep.push(o); });
+    if (!keep.length) c.traverse(o => { if (o.isSkinnedMesh) keep.push(o); });
+    const geos = keep.map(m => m.geometry.clone());
+    const mg = geos.length > 1 ? mergeGeometries(geos, false) : geos[0];
+    const skeleton = keep[0].skeleton;
+    const body = new THREE.SkinnedMesh(mg, mat);
+    body.bind(skeleton, keep[0].bindMatrix);
+    body.frustumCulled = false;
+    colourByBone(mg, skeleton.bones, KIT[s.team]);
+    keep.forEach(m => m.parent && m.parent.remove(m));
+    const junk = []; c.traverse(o => { if (o.isMesh && !o.isSkinnedMesh) junk.push(o); });
+    junk.forEach(m => m.parent && m.parent.remove(m));
+    c.add(body);
+    c.position.set(s.x, 0, s.z);
+    c.rotation.y = s.rot;
+    c.scale.setScalar(1.0);
+    g.add(c);
+    tris += mg.index ? mg.index.count/3 : mg.attributes.position.count/3;
+    const mx = new THREE.AnimationMixer(c);
+    const act = mx.clipAction(clip); act.play(); act.time = (i * 0.21) % clip.duration;
+    mixers.push(mx);
+  }
+  g.userData = { mixers, clip: clip.name, clipCount: clips.length, trisPerChar: Math.round(tris/n), height: 1.8 };
+  return g;
+}
+
+function burn(ms){ const t = performance.now(); let s = 0; while (performance.now() - t < ms) s += Math.sqrt(s+1); return s; }
+
+async function main(){
+  const obj = (MODE === 'capsules') ? makeCapsules(N) : await makeQuat(N);
+  scene.add(obj);
+  const mixers = (obj.userData && obj.userData.mixers) || [];
+  let frame = 0;
+  const costs = [], intervals = [], cpus = [], gpus = [];
+  let last = performance.now(), calls = 0, tris = 0;
+  function tick(){
+    const now = performance.now(); intervals.push(now - last); last = now;
+    const t0 = performance.now();
+    if (LOAD > 0) burn(LOAD);
+    for (const m of mixers) m.update(0.016);
+    scene.updateMatrixWorld(true);
+    const tA = performance.now();
+    renderer.render(scene, cam);
+    gl.finish();
+    const t1 = performance.now();
+    calls = renderer.info.render.calls; tris = renderer.info.render.triangles;
+    if (frame >= WARM){ costs.push(t1-t0); cpus.push(tA-t0); gpus.push(t1-tA); }
+    frame++;
+    if (frame < WARM + FRAMES) requestAnimationFrame(tick); else finish();
+  }
+  function finish(){
+    const avg = a => a.reduce((s,x)=>s+x,0)/a.length;
+    const p = (a,q) => a[Math.min(a.length-1, Math.floor(a.length*q))];
+    const c = costs.slice().sort((a,b)=>a-b);
+    const res = {
+      mode: MODE, players: N, loadMs: LOAD,
+      drawCalls: calls, triangles: tris,
+      trisPerChar: (obj.userData && obj.userData.trisPerChar) || null,
+      cpuMsAvg: +avg(cpus).toFixed(2), gpuMsAvg: +avg(gpus).toFixed(2),
+      frameMsAvg: +avg(c).toFixed(2), frameMsP95: +p(c,0.95).toFixed(2),
+      estPhone4x: +(avg(cpus)*4 + avg(gpus)).toFixed(2),
+      estPhone6x: +(avg(cpus)*6 + avg(gpus)).toFixed(2),
+      fps: +(1000/avg(intervals.slice(WARM))).toFixed(1),
+      canvas: innerWidth+'x'+innerHeight,
+      clip: (obj.userData && obj.userData.clip) || null
+    };
+    window.__bench = res;
+    log(JSON.stringify(res, null, 1));
+  }
+  requestAnimationFrame(tick);
+}
+main().catch(e => { window.__bench = { error: String((e && e.message) || e), mode: MODE }; log('ERROR: ' + e); });
+</script></body></html>
