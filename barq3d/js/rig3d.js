@@ -156,30 +156,34 @@ window.RIG3D = (function () {
     var mid = function (a, b, t) { return a.clone().lerp(b, t === undefined ? 0.5 : t); };
     var pelvis = P('pelvis'), sp3 = P('spine_03');
     var hip = pelvis.clone(); hip.y -= 0.10;
-    var shoulder = sp3.clone(); shoulder.y += 0.11;
+    var shoulder = sp3.clone(); shoulder.y += 0.13;
     var armL = P('upperarm_l'), armR = P('upperarm_r');
     var halfW = Math.max(Math.abs(armL.x), Math.abs(armR.x));
     var parts = [];
-    parts.push(tint(shirtTube(hip, shoulder, idx['pelvis'], idx['spine_02'], 18, Math.max(0.155, halfW * 0.96)), kit.shirt));
+    parts.push(tint(shirtTube(hip, shoulder, idx['pelvis'], idx['spine_02'], 18, Math.max(0.165, halfW * 1.02)), kit.shirt));
     // rounded shoulder cap on each arm root: fills the deltoid so no skin shows
     // between the torso and the sleeve, on any kit colour
     ['l', 'r'].forEach(function (side) {
       var up = P('upperarm_' + side), lo = P('lowerarm_' + side);
-      var cap = new T.SphereGeometry(0.098, 12, 9);
-      cap.scale(1.05, 0.92, 1.0);
-      cap.translate(up.x, up.y + 0.012, up.z);
+      var cap = new T.SphereGeometry(0.104, 12, 9);
+      cap.scale(1.08, 0.96, 1.04);
+      cap.translate(up.x, up.y + 0.02, up.z);
       parts.push(tint(skinTo(cap, idx['upperarm_' + side], cap.attributes.position.count), kit.shirt));
-      var s0 = up.clone(); s0.y += 0.035;
-      parts.push(tint(tube(s0, mid(up, lo, 0.94), 0.098, 0.080, idx['upperarm_' + side], 10), kit.shirt));
+      // sleeve starts at the clavicle, not at the arm root, so it is one piece
+      // with the torso instead of a patch sitting on the deltoid
+      var cl = P('clavicle_' + side);
+      var s0 = mid(cl, up, 0.35);
+      parts.push(tint(tube(s0, mid(up, lo, 0.94), 0.104, 0.079, idx['upperarm_' + side], 10), kit.shirt));
     });
     var collarBase = shoulder.clone(); collarBase.y -= 0.06;
     parts.push(tint(tube(collarBase, shoulder, 0.064, 0.058, idx['spine_02'], 10), kit.shirt));
-    if (idx['head'] !== undefined) {
-      var hd = P('head');
+    var HEADB = idx['Head'] !== undefined ? idx['Head'] : idx['head'];
+    if (HEADB !== undefined) {
+      var hd = P(HEADB === idx['Head'] ? 'Head' : 'head');
       var hair = new T.SphereGeometry(0.107, 14, 10, 0, Math.PI * 2, 0, 1.48);
       hair.scale(1.0, 0.98, 1.04);
       hair.translate(hd.x, hd.y + 0.052, hd.z - 0.006);
-      parts.push(tint(skinTo(hair, idx['head'], hair.attributes.position.count), HAIR));
+      parts.push(tint(skinTo(hair, HEADB, hair.attributes.position.count), HAIR));
     }
     var waist = pelvis.clone(); waist.y += 0.06;
     parts.push(tint(tube(hip, waist, 0.207, 0.203, idx['pelvis'], 12), kit.shorts));
