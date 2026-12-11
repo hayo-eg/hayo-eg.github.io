@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>BARQ 3D - rig benchmark</title>
+<style>
+ html,body{margin:0;height:100%;background:#0a0f1a;color:#dfe8f5;font:13px/1.45 system-ui,sans-serif;overflow:hidden}
+ #c{display:block;width:100vw;height:100vh}
+ #out{position:fixed;top:0;right:0;left:0;padding:10px 12px;background:#0d1524ee;white-space:pre-wrap;font:12px/1.5 ui-monospace,monospace;direction:ltr;text-align:left;max-height:100vh;overflow:auto}
+</style></head><body>
+<canvas id="c"></canvas><div id="out">loading...</div>
+<script type="importmap">{"imports":{"three":"../js/three.module.min.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from './rig/GLTFLoader.js';
+import { clone as skinClone } from './rig/SkeletonUtils.js';
+import { mergeGeometries } from './rig/BufferGeometryUtils.js';
+
+const Q = new URLSearchParams(location.search);
+const MODE = Q.get('mode') || 'rigged';
+const N    = parseInt(Q.get('n') || '22', 10);
+const LOAD = parseFloat(Q.get('load') || '0');
+const WARM = parseInt(Q.get('warm') || '60', 10);
+const FRAMES = parseInt(Q.get('frames') || '240', 10);
+const out = document.getElementById('out');
+const log = s => { out.textContent = s; };
+
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:false, powerPreference:'high-performance' });
+renderer.setPixelRatio(1);
+renderer.setSize(innerWidth, innerHeight, false);
+renderer.shadowMap.enabled = false;
+const gl = renderer.getContext();
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b1220);
+const cam = new THREE.PerspectiveCamera(40, innerWidth/innerHeight, 0.1, 500);
+cam.position.set(0, 12, 26); cam.lookAt(0, 0, 0);
+
+scene.add(new THREE.HemisphereLight(0xbcd6ff, 0x2a3345, 1.05));
+const sun = new THREE.DirectionalLight(0xffffff, 1.5); sun.position.set(18, 30, 14); scene.add(sun);
+
+const pitch = new THREE.Mesh(new THREE.PlaneGeometry(105, 64),
+  new THREE.MeshLambertMaterial({ color: 0x2f6b34 }));
+pitch.rotation.x = -Math.PI/2; scene.add(pitch);
+
+function makeCapsules(n){
+  const g = new THREE.Group();
+  const mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  const parts = [
+    ['capsule', 0.26, 0.55, [0,1.15,0]],
+    ['sphere',  0.15, 0,     [0,1.62,0]],
+    ['capsule', 0.09, 0.42, [-0.12,0.42,0]],['capsule',0.09,0.42,[0.12,0.42,0]],
+    ['capsule', 0.09, 0.42, [-0.32,1.05,0]],['capsule',0.09,0.42,[0.32,1.05,0]],
+    ['capsule', 0.08, 0.36, [-0.12,0.05,0]],['capsule',0.08,0.36,[0.12,0.05,0]],
+    ['capsule', 0.08, 0.36, [-0.32,0.55,0]],['capsule',0.08,0.36,[0.32,0.55,0]],
+    ['box', 0.12, 0.12, [0,1.05,0]],
+    ['box', 0.1, 0.1, [-0.2,0.85,0]],
+    ['box', 0.1, 0.1, [0.2,0.85,0]]
+  ];
+  parts.forEach(([kind, a, b], i) => {
+    let geo;
+    if (kind === 'capsule') geo = new THREE.CapsuleGeometry(a, b, 3, 6);
+    else if (kind === 'sphere') geo = new THREE.SphereGeometry(a, 8, 6);
+    else geo = new THREE.BoxGeometry(a, b, a);
+    const m = new THREE.InstancedMesh(geo, mat, n);
+    m.frustumCulled = false;
+    g.add(m);
+  });
+  const d = new THREE.Object3D();
+  for (let i = 0; i < n; i++){
+    const x = ((i % 6) - 2.5) * 4, z = (Math.floor(i / 6) - 1.5) * 6;
+    g.children.forEach((m, k) => {
+      const off = parts[k][3];
+      d.position.set(x + off[0], off[1], z + off[2]); d.rotation.set(0, i * 0.7, 0); d.updateMatrix();
+      m.setMatrixAt(i, d.matrix);
+    });
+  }
+  g.children.forEach(m => m.instanceMatrix.needsUpdate = true);
+  return g;
+}
+
+async function makeRigged(n){
+  const gltf = await new GLTFLoader().loadAsync('./rig/Knight.glb');
+  const src = gltf.scene;
+  const clips = gltf.animations;
+  const runClip = clips.find(c => /^Running_A$/.test(c.name)) || clips[0];
+  const g = new THREE.Group();
+  const mixers = [];
+  let meshesBefore = 0, meshesAfter = 0, merged = 0;
+  for (let i = 0; i < n; i++){
+    const c = skinClone(src);
+    const keep = [];
+    c.traverse(o => { if (o.isSkinnedMesh) keep.push(o); });
+    meshesBefore += keep.length;
+    let body = null;
+    if (keep.length){
+      // skinned vertices live in bind space, so no matrix is applied here
+      const geos = keep.map(m => m.geometry.clone());
+      const hasSkin = geos.every(gg => gg.attributes.skinIndex && gg.attributes.skinWeight);
+      if (geos.length === 1) body = new THREE.SkinnedMesh(geos[0], keep[0].material);
+      else if (hasSkin){
+        const mg = mergeGeometries(geos, false);
+        if (mg) body = new THREE.SkinnedMesh(mg, keep[0].material);
+      }
+      if (body){
+        body.bind(keep[0].skeleton, keep[0].bindMatrix);
+        body.frustumCulled = false; merged++; meshesAfter++;
+        keep.forEach(m => m.parent && m.parent.remove(m));      // originals replaced by the merged mesh
+        const junk = []; c.traverse(o => { if (o.isMesh && !o.isSkinnedMesh) junk.push(o); });
+        junk.forEach(m => m.parent && m.parent.remove(m));      // swords, shields, props
+        c.add(body);                                            // bones stay in the scene graph
+      } else meshesAfter += keep.length;
+    }
+    const holder = new THREE.Group();
+    holder.add(c);
+    const x = ((i % 6) - 2.5) * 4, z = (Math.floor(i / 6) - 1.5) * 6;
+    holder.position.set(x, 0, z); holder.rotation.y = i * 0.7;
+    g.add(holder);
+    const mx = new THREE.AnimationMixer(c);
+    const act = mx.clipAction(runClip); act.play(); act.time = (i * 0.137) % runClip.duration;
+    mixers.push(mx);
+  }
+  g.userData = { mixers, meshesBefore, meshesAfter, merged, clip: runClip.name, clipCount: clips.length };
+  return g;
+}
+
+function burn(ms){
+  const t = performance.now(); let s = 0;
+  while (performance.now() - t < ms) s += Math.sqrt(s + 1);
+  return s;
+}
+
+async function main(){
+  const obj = (MODE === 'capsules') ? makeCapsules(N) : await makeRigged(N);
+  scene.add(obj);
+  const mixers = (obj.userData && obj.userData.mixers) || [];
+  let frame = 0;
+  const costs = [], intervals = [];
+  let last = performance.now(), calls = 0, tris = 0;
+  function tick(){
+    const now = performance.now();
+    intervals.push(now - last); last = now;
+    const t0 = performance.now();
+    if (LOAD > 0) burn(LOAD);
+    for (const m of mixers) m.update(0.016);
+    renderer.render(scene, cam);
+    gl.finish();
+    const t1 = performance.now();
+    calls = renderer.info.render.calls; tris = renderer.info.render.triangles;
+    if (frame >= WARM) costs.push(t1 - t0);
+    frame++;
+    if (frame < WARM + FRAMES) requestAnimationFrame(tick); else finish();
+  }
+  function finish(){
+    const c = costs.slice().sort((a,b)=>a-b);
+    const iv = intervals.slice(WARM);
+    const avg = a => a.reduce((s,x)=>s+x,0)/a.length;
+    const p = (a,q) => a[Math.min(a.length-1, Math.floor(a.length*q))];
+    const res = {
+      mode: MODE, players: N, loadMs: LOAD,
+      drawCalls: calls, triangles: tris,
+      frameMsAvg: +avg(c).toFixed(2),
+      frameMsP95: +p(c,0.95).toFixed(2),
+      intervalMsAvg: +avg(iv).toFixed(2),
+      fps: +(1000/avg(iv)).toFixed(1),
+      canvas: innerWidth + 'x' + innerHeight,
+      clip: (obj.userData && obj.userData.clip) || null,
+      clipCount: (obj.userData && obj.userData.clipCount) || 0,
+      meshesPerCharBefore: obj.userData ? +(obj.userData.meshesBefore/N).toFixed(1) : null,
+      meshesPerCharAfter: obj.userData ? +(obj.userData.meshesAfter/N).toFixed(1) : null
+    };
+    window.__bench = res;
+    log(JSON.stringify(res, null, 1));
+  }
+  requestAnimationFrame(tick);
+}
+main().catch(e => { window.__bench = { error: String(e && e.message || e), mode: MODE }; log('ERROR: ' + e); });
+</script></body></html>
