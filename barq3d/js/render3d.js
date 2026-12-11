@@ -1214,7 +1214,14 @@ function syncCard(dt) {
   }
   cardMesh.position.set(cx2, y, cz2);
   const ac = R3.view === 'broadcast' ? R3.pcam : R3.cam;
-  if (ac) cardMesh.quaternion.copy(ac.quaternion);
+  if (ac) {
+    cardMesh.quaternion.copy(ac.quaternion);
+    // keep the card legible on a phone: at broadcast distance a real-size card
+    // is a few pixels, so it grows with distance and is capped
+    const cd = ac.position.distanceTo(cardMesh.position);
+    const ck = Math.min(2.4, Math.max(1, cd / 14));
+    cardMesh.scale.set(ck, ck, ck);
+  }
   cardMesh.material.map = cs.kind === 'red' ? cardMesh.userData.texRed : cardMesh.userData.texYellow;
   cardMesh.material.opacity = life > 0.3 ? 0.98 : life * 3.2;
   cardMesh.visible = true;
