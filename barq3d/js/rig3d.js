@@ -466,19 +466,40 @@ window.RIG3D = (function () {
     // clip that was supposed to carry it plays but its pose stays on his feet,
     // so the dive is built here: a push off the ground, the body going over
     // sideways toward the ball, and a reach with both arms.
+    var GETUP_T = 0.55;
     var diving = p.isGK && (p.diveT || 0) > 0.0001;
-    if (diving) pl.diveClock = (pl.diveClock || 0) + dt; else pl.diveClock = 0;
+    var prevProg = pl._prog || 0;
+    if (diving) {
+      pl.diveClock = (pl.diveClock || 0) + dt;
+      pl.getup = 0;
+      pl.diveSide = (G.ball && (G.ball.y - p.y) < 0) ? -1 : 1;
+    } else {
+      pl.diveClock = 0;
+      // he was on the floor a frame ago: push back up over half a second instead
+      // of snapping to standing
+      if (prevProg > 0.25 && !pl.getup) pl.getup = GETUP_T;
+    }
     var diveMax = Math.max(0.35, p._diveMax || 0.35);
-    var prog = diving ? Math.max(pl._prog || 0, 1 - (p.diveT || 0) / diveMax) : 0;
+    var prog = diving ? Math.max(prevProg, 1 - (p.diveT || 0) / diveMax) : 0;
     pl._prog = prog;
     if (prog > 0) {
       var push = Math.min(1, prog / 0.30);              // the push develops, it is not instant
       var ease = push * push * (3 - 2 * push);
-      var side = (G.ball && (G.ball.y - p.y) < 0) ? -1 : 1;
+      var side = pl.diveSide || 1;
       QR.setFromAxisAngle(ZV, 1.28 * ease * side);      // over onto his side, toward the ball
       pl.group.quaternion.multiply(QR);
       pl.group.position.y += 0.34 * Math.sin(Math.PI * Math.min(1, 0.12 + prog * 0.88));
       pl._reach = ease;                                 // arms lead the dive
+    } else if (pl.getup > 0) {
+      // the get-up: still over on his side, then up off the turf
+      pl.getup = Math.max(0, pl.getup - dt);
+      var u = pl.getup / GETUP_T, ge = u * u * (3 - 2 * u);
+      QR.setFromAxisAngle(ZV, 1.28 * ge * (pl.diveSide || 1));
+      pl.group.quaternion.multiply(QR);
+      QL.setFromAxisAngle(XV, -0.42 * Math.sin(Math.PI * (1 - u)));   // hunched over while pushing up
+      pl.group.quaternion.multiply(QL);
+      pl.group.position.y += 0.30 * Math.sin(Math.PI * Math.min(1, 0.12 + ge * 0.88)) * ge;
+      pl._reach = ge * 0.6;
     } else pl._reach = 0;
 
     var want = clipFor(p, spd);

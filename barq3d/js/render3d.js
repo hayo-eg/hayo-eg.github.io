@@ -13,7 +13,7 @@ const RIG_ON = RIG_FLAG ? RIG_FLAG[1] === '1' : true;
 const R3 = {
   touch: false, vw: 800, vh: 450, dpr: 1, ready: false,
   renderer: null, scene: null, cam: null, pcam: null, cardMesh: null, _cardRef: null, _cardT: 0,
-  cx: 0, cz: 0, viewH: 26, stress: false, view: 'top',
+  cx: 0, cz: 0, viewH: 26, stress: false, view: 'broadcast',
   perf: { fps: 0, ms: 0, low: 0, calls: 0, tris: 0 },
   kicks: null,
   _t: [], _last: 0, _hudT: 0, _hud: null, _perfEl: null, _kits: null, _kitKey: ''
@@ -745,8 +745,8 @@ function buildHud() {
   sb.textContent = '⚡';
   sb.addEventListener('click', toggleStress);
   const cb = document.createElement('button');
-  cb.id = 'btnCam'; cb.className = 'icon'; cb.title = 'الكاميرا';
-  cb.textContent = '📷';
+  cb.id = 'btnCam'; cb.className = 'icon'; cb.title = 'زاوية الكاميرا'; cb.setAttribute('aria-label', 'زاوية الكاميرا');
+  cb.textContent = '🎥';
   cb.addEventListener('click', toggleView);
   if (host) { host.insertBefore(sb, host.firstChild); host.insertBefore(cb, host.firstChild); }
 }
@@ -777,6 +777,12 @@ function fmtClock() {
 
 function syncHud(now) {
   if (!R3._hud) return;
+  // once per session, point at the camera toggle: the angled camera is the
+  // default now and the top-down view is behind that button
+  if (!R3._camHint && G.phase === 'play' && window.say) {
+    R3._camHint = 1;
+    try { window.say('زاوية الكاميرا', '🎥 فوق = تبديل بين العرض الجانبي والعرض من فوق', 'info', 4); } catch (e) {}
+  }
   if (now - R3._hudT < 180) return;
   const a = document.getElementById('h3a'), b = document.getElementById('h3b'), c = document.getElementById('h3c'), bn = document.getElementById('h3ban');
   if (!a || !G.teams.length) return;
