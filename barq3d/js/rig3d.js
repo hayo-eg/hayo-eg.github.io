@@ -387,7 +387,9 @@ window.RIG3D = (function () {
 
   function makePlayer(team) {
     if (!ready) return null;
-    var kit = KIT[team % KIT.length];
+    // kit index 2 is the referee; the two teams alternate 0/1 whatever the
+    // array length is, so adding the referee kit cannot change a player's kit
+    var kit = KIT[team === 2 ? 2 : (team % 2)];
     var c = cloneFn(bodyScene);
     // the clone carries its own skeleton; the mesh has to bind to that one
     var cloneMesh = null;

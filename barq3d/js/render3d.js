@@ -1114,6 +1114,14 @@ function syncPlayers(dt, now) {
     d3.updateMatrix();
     shadowIM.setMatrixAt(i, d3.matrix);
   }
+  // any rigged body without a sim player behind it (the spare build slots)
+  // must not stand around on the pitch
+  if (R3.rigPlayers) {
+    for (let i = n; i < R3.rigPlayers.length; i++) {
+      const pl = R3.rigPlayers[i];
+      if (pl && pl.group && i < RIG_N) pl.group.visible = false;
+    }
+  }
   for (const name of RIG_PARTS) {
     const im = rigIM[name];
     im.instanceMatrix.needsUpdate = true;
