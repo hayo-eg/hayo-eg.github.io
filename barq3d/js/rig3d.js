@@ -110,6 +110,36 @@ window.RIG3D = (function () {
     return out;
   }
 
+  // shirt with a torso profile: narrow waist, wider chest, tapered shoulders,
+  // plus a collar, so it reads as a shirt from the front and the side
+  function shirtTube(a, b, boneA, boneB, seg) {
+    var dir = new T.Vector3().subVectors(b, a), len = dir.length();
+    var g = new T.CylinderGeometry(1, 1, len, seg, 8, true);
+    var pos = g.attributes.position, i;
+    for (i = 0; i < pos.count; i++) {
+      var t = (pos.getY(i) + len / 2) / len;
+      var r = 0.168 + 0.062 * Math.sin(Math.PI * Math.min(1, t / 0.72));
+      if (t > 0.80) r *= 1 - 0.46 * (t - 0.80) / 0.20;
+      if (t < 0.12) r *= 0.95;
+      // squash front to back a little: a chest is wider than it is deep
+      pos.setX(i, pos.getX(i) * r);
+      pos.setZ(i, pos.getZ(i) * r * 0.82);
+    }
+    g.translate(0, len / 2, 0);
+    g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), dir.clone().normalize()));
+    g.translate(a.x, a.y, a.z);
+    var n = pos.count;
+    var si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+    var y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y), span = Math.max(0.001, y1 - y0);
+    for (var v = 0; v < n; v++) {
+      var tt = Math.min(1, Math.max(0, (pos.getY(v) - y0) / span));
+      si[v * 4] = boneA; si[v * 4 + 1] = boneB; sw[v * 4] = 1 - tt; sw[v * 4 + 1] = tt;
+    }
+    g.setAttribute('skinIndex', new T.BufferAttribute(si, 4));
+    g.setAttribute('skinWeight', new T.BufferAttribute(sw, 4));
+    return g;
+  }
+
   function buildKit(root, skeleton, kit) {
     root.updateMatrixWorld(true);
     var idx = {}, bones = skeleton.bones, i;
@@ -121,19 +151,21 @@ window.RIG3D = (function () {
     var hip = pelvis.clone(); hip.y -= 0.10;
     var shoulder = sp3.clone(); shoulder.y += 0.05;
     var parts = [];
-    parts.push(tint(tubeBlend(hip, shoulder, 0.205, 0.195, idx['pelvis'], idx['spine_02'], 12), kit.shirt));
+    parts.push(tint(shirtTube(hip, shoulder, idx['pelvis'], idx['spine_02'], 16), kit.shirt));
     ['l', 'r'].forEach(function (side) {
       var up = P('upperarm_' + side), lo = P('lowerarm_' + side);
       parts.push(tint(tube(up, mid(up, lo, 0.92), 0.092, 0.074, idx['upperarm_' + side], 8), kit.shirt));
     });
+    var collarBase = shoulder.clone(); collarBase.y -= 0.06;
+    parts.push(tint(tube(collarBase, shoulder, 0.064, 0.058, idx['spine_02'], 10), kit.shirt));
     var waist = pelvis.clone(); waist.y += 0.06;
     parts.push(tint(tube(hip, waist, 0.207, 0.203, idx['pelvis'], 12), kit.shorts));
     ['l', 'r'].forEach(function (side) {
       var th = P('thigh_' + side), ca = P('calf_' + side), ft = P('foot_' + side);
       parts.push(tint(tube(th, mid(th, ca, 0.55), 0.132, 0.112, idx['thigh_' + side], 9), kit.shorts));
       parts.push(tint(tube(mid(th, ca, 0.62), ft, 0.077, 0.060, idx['calf_' + side], 9), kit.socks));
-      var g = new T.BoxGeometry(0.10, 0.07, 0.235);
-      g.translate(ft.x, ft.y - 0.04, ft.z + 0.03);
+      var g = new T.BoxGeometry(0.115, 0.13, 0.275);
+      g.translate(ft.x, ft.y - 0.075, ft.z + 0.075);
       parts.push(tint(skinTo(g, idx['foot_' + side], g.attributes.position.count), kit.boots));
     });
     parts.forEach(stripAttrs);
@@ -252,9 +284,14 @@ window.RIG3D = (function () {
       QL.setFromAxisAngle(XV, 0.16 * runW);
       pl.group.quaternion.multiply(QL);
     }
-    if (p.isGK && (p.diveT || 0) > 0.0001) {
-      QR.setFromAxisAngle(ZV, 0.30);
+    var diving = p.isGK && (p.diveT || 0) > 0.0001;
+    if (diving) pl.diveClock = (pl.diveClock || 0) + dt; else pl.diveClock = 0;
+    if (diving) {
+      var d = pl.diveClock;
+      var push = Math.min(1, d / 0.10);                 // the push develops, it is not instant
+      QR.setFromAxisAngle(ZV, 0.34 * push);
       pl.group.quaternion.multiply(QR);
+      pl.group.position.y += 0.09 * Math.sin(Math.PI * Math.min(1, d / 0.34));   // off the ground, then down
     }
 
     var want = clipFor(p, spd);
@@ -276,7 +313,7 @@ window.RIG3D = (function () {
       var ts = 1;
       if (pl.cur === 'Jog_Fwd_Loop') ts = 0.75 + 0.75 * runW;
       else if (pl.cur === 'Sprint_Loop') ts = 0.85 + 0.45 * runW;
-      else if (pl.cur === 'Roll') ts = 1.7;
+      else if (pl.cur === 'Roll') ts = (pl.diveClock || 0) < 0.10 ? 0.5 : 1.9;
       else if (pl.cur === 'Jump_Land') ts = 1.25;
       cur.setEffectiveTimeScale(ts);
     }
