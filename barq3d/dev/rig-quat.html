@@ -185,15 +185,13 @@ async function makeQuat(n){
       if (!o.isSkinnedMesh) return;
       if (!best || o.geometry.attributes.position.count > best.geometry.attributes.position.count) best = o;
     });
-    const keep = [best];
     const mg = best.geometry.clone();
     const skeleton = best.skeleton;
     const body = new THREE.SkinnedMesh(mg, mat);
     body.bind(skeleton, best.bindMatrix);
     body.frustumCulled = false;
     colourByBone(mg, skeleton.bones, KIT[s.team]);
-    keep.forEach(m => m.parent && m.parent.remove(m));
-    const junk = []; c.traverse(o => { if (o.isMesh && !o.isSkinnedMesh) junk.push(o); });
+    const junk = []; c.traverse(o => { if (o.isMesh && o !== best) junk.push(o); });
     junk.forEach(m => m.parent && m.parent.remove(m));
     c.add(body);
     c.position.set(s.x, 0, s.z);
