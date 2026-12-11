@@ -225,24 +225,60 @@ window.RIG3D = (function () {
       if ((p._gkRec || 0) > 0) return 'Jump_Land';
     }
     if (spd > 150) return 'Sprint_Loop';
-    if (spd > 25) return 'Jog_Fwd_Loop';
+    if (spd > 12) return 'Jog_Fwd_Loop';
     return 'Idle_Loop';
   }
 
+  var UPV = null, XV = null, ZV = null, QL = null, QR = null;
+  function ensureVectors() {
+    if (UPV) return;
+    UPV = new T.Vector3(0, 1, 0);
+    XV = new T.Vector3(1, 0, 0);
+    ZV = new T.Vector3(0, 0, 1);
+    QL = new T.Quaternion();
+    QR = new T.Quaternion();
+  }
+
   function update(pl, p, dt) {
+    ensureVectors();
     var spd = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
+    var runW = Math.min(1, spd / 165);
+
+    // facing and lean straight from the sim: the Quaternius body faces +Z, which
+    // is the same yaw the capsule rig uses
+    var yaw = Math.atan2(Math.cos(p.face), Math.sin(p.face));
+    pl.group.quaternion.setFromAxisAngle(UPV, yaw);
+    if (runW > 0.02) {
+      QL.setFromAxisAngle(XV, 0.16 * runW);
+      pl.group.quaternion.multiply(QL);
+    }
+    if (p.isGK && (p.diveT || 0) > 0.0001) {
+      QR.setFromAxisAngle(ZV, 0.30);
+      pl.group.quaternion.multiply(QR);
+    }
+
     var want = clipFor(p, spd);
     if (want !== pl.cur) {
       var prev = pl.cur && pl.actions[pl.cur];
       var next = pl.actions[want];
       if (next) {
-        next.reset(); next.setEffectiveWeight(1); next.play();
-        if (prev) prev.setEffectiveWeight(0);
+        next.reset();
+        next.setEffectiveWeight(1);
         next.setLoop((want === 'Roll' || want === 'Jump_Land') ? T.LoopOnce : T.LoopRepeat, Infinity);
         next.clampWhenFinished = true;
-        next.setEffectiveTimeScale(want === 'Roll' ? 1.6 : (want === 'Jump_Land' ? 1.2 : (want === 'Sprint_Loop' ? 1.15 : 1.0)));
+        next.play();
+        if (prev && prev !== next) { prev.fadeOut(0.14); next.fadeIn(0.14); }
       }
       pl.cur = want;
+    }
+    var cur = pl.actions[pl.cur];
+    if (cur) {
+      var ts = 1;
+      if (pl.cur === 'Jog_Fwd_Loop') ts = 0.75 + 0.75 * runW;
+      else if (pl.cur === 'Sprint_Loop') ts = 0.85 + 0.45 * runW;
+      else if (pl.cur === 'Roll') ts = 1.7;
+      else if (pl.cur === 'Jump_Land') ts = 1.25;
+      cur.setEffectiveTimeScale(ts);
     }
     pl.mixer.update(dt);
   }

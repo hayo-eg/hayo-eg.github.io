@@ -1030,7 +1030,6 @@ function syncPlayers(dt, now) {
       if (R3.rigPlayers && R3.rigPlayers[i]) {
         const pl = R3.rigPlayers[i];
         pl.group.position.copy(rig.root.position);
-        pl.group.quaternion.copy(rig.root.quaternion);
         window.RIG3D.update(pl, p, dt);
       }
     }
