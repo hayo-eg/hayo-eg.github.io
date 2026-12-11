@@ -438,9 +438,16 @@ window.RIG3D = (function () {
       if (!baseA || !aR) return;
       var qz2 = new T.Quaternion();
       qx.setFromAxisAngle(AX, -2.35 * e);
-      qz2.setFromAxisAngle(ZV, -0.42 * e);
+      qz2.setFromAxisAngle(ZV, -0.85 * e);
       aR.quaternion.copy(baseA.r).multiply(qx).multiply(qz2);
       if (fR && baseA.fr) fR.quaternion.copy(baseA.fr);
+    }
+    // where the card goes: the referee's right hand, whatever the arm is doing
+    var handBone = bm['hand_r'] || bm['Hand_R'] || fR || aR;
+    function hand(out) {
+      if (!handBone) return null;
+      handBone.updateWorldMatrix(true, false);
+      return handBone.getWorldPosition(out || new T.Vector3());
     }
     var mixer = new T.AnimationMixer(c);
     c.userData.reach = reach;
@@ -450,7 +457,7 @@ window.RIG3D = (function () {
       a.enabled = true; a.setEffectiveWeight(0); a.play();
       actions[name] = a;
     });
-    return { group: c, mixer: mixer, actions: actions, cur: null, mesh: mesh, reach: reach, cheer: cheer, armUp: armUp };
+    return { group: c, mixer: mixer, actions: actions, cur: null, mesh: mesh, reach: reach, cheer: cheer, armUp: armUp, hand: hand };
   }
 
   // sim state -> clip

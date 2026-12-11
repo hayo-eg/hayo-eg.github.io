@@ -16,7 +16,7 @@ const R3 = {
   cx: 0, cz: 0, viewH: 26, stress: false, view: 'broadcast',
   perf: { fps: 0, ms: 0, low: 0, calls: 0, tris: 0 },
   kicks: null,
-  _t: [], _last: 0, _hudT: 0, _hud: null, _perfEl: null, _kits: null, _kitKey: ''
+  _handV: null, _t: [], _last: 0, _hudT: 0, _hud: null, _perfEl: null, _kits: null, _kitKey: ''
 };
 
 const SC = 1 / 17.14;
@@ -1203,9 +1203,15 @@ function syncCard(dt) {
   // the offender's head as before
   const r = G.ref;
   const useRef = !!(r && R3.rigRef && R3.rigRef.group && R3.rigRef.group.visible);
-  const cx2 = useRef ? WX(r.x) : WX(cs.x);
-  const cz2 = useRef ? WZ(r.y) : WZ(cs.y);
-  const y = (useRef ? 2.25 : 1.85) + (1 - life) * 0.35;            // rises as it fades
+  let cx2 = useRef ? WX(r.x) : WX(cs.x);
+  let cz2 = useRef ? WZ(r.y) : WZ(cs.y);
+  let y = (useRef ? 2.25 : 1.85) + (1 - life) * 0.35;            // rises as it fades
+  // follow the referee's raised hand so the card is in his hand, not floating
+  if (useRef && R3.rigRef && R3.rigRef.hand) {
+    if (!R3._handV) R3._handV = new (window.THREE.Vector3)();
+    const hp = R3.rigRef.hand(R3._handV);
+    if (hp) { cx2 = hp.x; cz2 = hp.z; y = Math.max(hp.y, y - 0.5) + 0.30 + (1 - life) * 0.25; }
+  }
   cardMesh.position.set(cx2, y, cz2);
   const ac = R3.view === 'broadcast' ? R3.pcam : R3.cam;
   if (ac) cardMesh.quaternion.copy(ac.quaternion);
