@@ -38,7 +38,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0b1220);
 const P = { L: 105, W: 64 };
 const cam = new THREE.PerspectiveCamera(40, innerWidth/innerHeight, 0.1, 500);
-if (CAM === 'close') { cam.position.set(-44, 2.2, 14); cam.lookAt(-48, 1.2, 6); cam.fov = 34; cam.updateProjectionMatrix(); }
+if (CAM === 'close') { cam.position.set(-7.0, 1.55, -2.2); cam.lookAt(-11, 1.0, -3.5); cam.fov = 32; cam.updateProjectionMatrix(); }
 else { cam.position.set(0, 11, 24); cam.lookAt(0, 0, 2); }
 scene.add(new THREE.HemisphereLight(0xbcd6ff, 0x2a3345, 1.0));
 const sun = new THREE.DirectionalLight(0xffffff, 1.45); sun.position.set(18, 30, 14); scene.add(sun);
