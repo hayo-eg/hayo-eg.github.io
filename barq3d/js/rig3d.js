@@ -1,7 +1,8 @@
 /* BARQ FC 3D - rigged players (Quaternius Universal Base Characters, CC0).
    One skinned mesh per player, kit geometry built on the real skeleton, and a
    handful of retargeted clips packed into data/anim.bin. Everything here is
-   behind the ?rig=1 flag; the instanced capsule players stay as the fallback. */
+   on by default; ?rig=0 forces the instanced capsule players back, and any load
+   failure falls back to them automatically. */
 'use strict';
 
 window.RIG3D = (function () {

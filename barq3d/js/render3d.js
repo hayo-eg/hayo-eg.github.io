@@ -5,8 +5,10 @@
    (13 draw calls total) and posed per frame from the sim state. */
 'use strict';
 
-// rigged players (Quaternius, CC0) behind ?rig=1; capsules stay the fallback
-const RIG_ON = /[?&]rig=1/.test(location.search);
+// rigged players (Quaternius, CC0) are the default now; ?rig=0 forces the
+// capsules, and a rig that fails to load falls back to them on its own
+const RIG_FLAG = /[?&]rig=(0|1)/.exec(location.search);
+const RIG_ON = RIG_FLAG ? RIG_FLAG[1] === '1' : true;
 
 const R3 = {
   touch: false, vw: 800, vh: 450, dpr: 1, ready: false,
@@ -991,22 +993,39 @@ function poseRig(rig, p, dt, now) {
   rig.root.updateMatrixWorld(true);
 }
 
+// Any rig failure drops back to the capsule team that is already on screen,
+// so the match never runs on half a team or on nothing at all.
+function rigFallback(why) {
+  if (R3.rigDead) return;
+  R3.rigDead = true;
+  console.warn('RIG3D off, capsules play instead: ' + why);
+  if (R3.rigPlayers) for (const pl of R3.rigPlayers) if (pl.group && pl.group.parent) pl.group.parent.remove(pl.group);
+  R3.rigPlayers = null;
+  for (const name of RIG_PARTS) rigIM[name].visible = true;
+  if (faceIM) faceIM.visible = true;
+}
+
 function initRigged() {
   if (!RIG_ON || R3.rigLoad || !window.RIG3D) return;
   R3.rigLoad = true;
   window.RIG3D.load({ cell: 0.035 }).then(function (info) {
-    if (!info) { console.warn('RIG3D unavailable, keeping capsules'); return; }
-    R3.rigPlayers = [];
-    for (let i = 0; i < RIG_N; i++) {
-      const pl = window.RIG3D.makePlayer(i);
-      if (!pl) return;
-      R3.scene.add(pl.group);
-      R3.rigPlayers.push(pl);
-    }
+    if (!info) { rigFallback('load returned nothing'); return; }
+    // build every player before touching the scene, so a half-built team can
+    // never end up next to the capsules
+    const built = [];
+    try {
+      for (let i = 0; i < RIG_N; i++) {
+        const pl = window.RIG3D.makePlayer(i);
+        if (!pl || !pl.group) throw new Error('player ' + i + ' did not build');
+        built.push(pl);
+      }
+    } catch (e) { rigFallback(e && e.message || 'player build failed'); return; }
+    for (const pl of built) R3.scene.add(pl.group);
+    R3.rigPlayers = built;
     for (const name of RIG_PARTS) rigIM[name].visible = false;
     R3.rigInfo = info;
     console.log('RIG3D ready: ' + Math.round(info.tris) + ' tris per player, ' + info.verts + ' verts');
-  });
+  }).catch(function (e) { rigFallback(e && e.message || 'load error'); });
 }
 
 function syncPlayers(dt, now) {
@@ -1039,7 +1058,8 @@ function syncPlayers(dt, now) {
       if (R3.rigPlayers && R3.rigPlayers[i]) {
         const pl = R3.rigPlayers[i];
         pl.group.position.copy(rig.root.position);
-        window.RIG3D.update(pl, p, dt);
+        try { window.RIG3D.update(pl, p, dt); }
+        catch (e) { rigFallback('update threw: ' + (e && e.message)); }
       }
     }
     for (const name of RIG_PARTS) {
