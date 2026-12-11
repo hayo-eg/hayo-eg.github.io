@@ -722,7 +722,7 @@ function hookKicks() {
 function buildHud() {
   const h = document.createElement('div');
   h.id = 'hud3d';
-  h.innerHTML = '<div class="row3"><img id="h3ca" class="cr3" alt=""><b id="h3a"></b><i id="h3c"></i><b id="h3b"></b><img id="h3cb" class="cr3" alt=""></div><div class="bn3" id="h3ban"></div>';
+  h.innerHTML = '<div class="row3"><img id="h3ca" class="cr3" alt=""><b id="h3a"></b><i id="h3c"></i><b id="h3b"></b><img id="h3cb" class="cr3" alt=""></div><div class="stam3"><i id="h3st"></i></div><div class="bn3" id="h3ban"></div>';
   document.body.appendChild(h);
   R3._hud = h;
   const p = document.createElement('div');
@@ -788,6 +788,15 @@ function syncHud(now) {
     if (cb.getAttribute('src') !== s1) { if (s1) cb.setAttribute('src', s1); else cb.removeAttribute('src'); }
   }
   c.textContent = G.score[0] + ' - ' + G.score[1] + '  ·  ' + fmtClock() + '  ·  ش' + G.half;
+  // stamina bar: the sim has always tracked p.stamina, nothing showed it
+  const st = document.getElementById('h3st');
+  if (st) {
+    let ctrl = null;
+    for (const t of G.teams) if (t.ctrl) ctrl = t.ctrl;
+    const v = ctrl ? Math.max(0, Math.min(100, ctrl.stamina)) : 100;
+    st.style.width = v.toFixed(1) + '%';
+    st.style.background = v < 25 ? '#f87171' : (v < 55 ? '#fbbf24' : '#4ade80');
+  }
   const b2 = G.banner;
   const on = b2 && b2.t > 0;
   bn.textContent = on ? (b2.text + (b2.sub ? ' · ' + b2.sub : '')) : '';
