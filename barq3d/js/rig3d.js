@@ -118,8 +118,8 @@ window.RIG3D = (function () {
     var pos = g.attributes.position, i;
     for (i = 0; i < pos.count; i++) {
       var t = (pos.getY(i) + len / 2) / len;
-      var r = 0.168 + 0.062 * Math.sin(Math.PI * Math.min(1, t / 0.72));
-      if (t > 0.80) r *= 1 - 0.46 * (t - 0.80) / 0.20;
+      var r = 0.170 + 0.060 * Math.sin(Math.PI * Math.min(1, t / 0.62));
+      if (t > 0.88) r *= 1 - 0.22 * (t - 0.88) / 0.12;
       if (t < 0.12) r *= 0.95;
       // squash front to back a little: a chest is wider than it is deep
       pos.setX(i, pos.getX(i) * r);
@@ -149,12 +149,12 @@ window.RIG3D = (function () {
     var mid = function (a, b, t) { return a.clone().lerp(b, t === undefined ? 0.5 : t); };
     var pelvis = P('pelvis'), sp3 = P('spine_03');
     var hip = pelvis.clone(); hip.y -= 0.10;
-    var shoulder = sp3.clone(); shoulder.y += 0.05;
+    var shoulder = sp3.clone(); shoulder.y += 0.11;
     var parts = [];
     parts.push(tint(shirtTube(hip, shoulder, idx['pelvis'], idx['spine_02'], 16), kit.shirt));
     ['l', 'r'].forEach(function (side) {
       var up = P('upperarm_' + side), lo = P('lowerarm_' + side);
-      parts.push(tint(tube(up, mid(up, lo, 0.92), 0.092, 0.074, idx['upperarm_' + side], 8), kit.shirt));
+      parts.push(tint(tube(up, mid(up, lo, 0.95), 0.100, 0.078, idx['upperarm_' + side], 9), kit.shirt));
     });
     var collarBase = shoulder.clone(); collarBase.y -= 0.06;
     parts.push(tint(tube(collarBase, shoulder, 0.064, 0.058, idx['spine_02'], 10), kit.shirt));
@@ -164,8 +164,8 @@ window.RIG3D = (function () {
       var th = P('thigh_' + side), ca = P('calf_' + side), ft = P('foot_' + side);
       parts.push(tint(tube(th, mid(th, ca, 0.55), 0.132, 0.112, idx['thigh_' + side], 9), kit.shorts));
       parts.push(tint(tube(mid(th, ca, 0.62), ft, 0.077, 0.060, idx['calf_' + side], 9), kit.socks));
-      var g = new T.BoxGeometry(0.115, 0.13, 0.275);
-      g.translate(ft.x, ft.y - 0.075, ft.z + 0.075);
+      var g = new T.BoxGeometry(0.118, 0.155, 0.30);
+      g.translate(ft.x, ft.y - 0.085, ft.z + 0.06);
       parts.push(tint(skinTo(g, idx['foot_' + side], g.attributes.position.count), kit.boots));
     });
     parts.forEach(stripAttrs);
