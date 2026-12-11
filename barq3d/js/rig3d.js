@@ -195,12 +195,16 @@ window.RIG3D = (function () {
     if (!ready) return null;
     var kit = KIT[team % KIT.length];
     var c = cloneFn(bodyScene);
+    // the clone carries its own skeleton; the mesh has to bind to that one
+    var cloneMesh = null;
+    c.traverse(function (o) { if (o.isSkinnedMesh && !cloneMesh) cloneMesh = o; });
+    var cloneSkel = cloneMesh.skeleton, cloneBind = cloneMesh.bindMatrix;
     var junk = [];
     c.traverse(function (o) { if (o.isMesh) junk.push(o); });
     junk.forEach(function (m) { if (m.parent) m.parent.remove(m); });
-    var geo = concatIndexed([tint(srcGeo.clone(), kit.skin), buildKit(c, srcSkel, kit)]);
+    var geo = concatIndexed([tint(srcGeo.clone(), kit.skin), buildKit(c, cloneSkel, kit)]);
     var mesh = new T.SkinnedMesh(geo, new T.MeshLambertMaterial({ vertexColors: true }));
-    mesh.bind(srcSkel, srcBind);
+    mesh.bind(cloneSkel, cloneBind);
     mesh.frustumCulled = false;
     c.add(mesh);
     var mixer = new T.AnimationMixer(c);
