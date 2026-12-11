@@ -1199,9 +1199,9 @@ function updateCamera(dt) {
       const fx = WX(gk.x), fz = WZ(gk.y);
       const midX = WX(P.L / 2);
       const side = fx < midX ? 1 : -1;             // stand on the pitch side of him
-      R3.pcam.position.set(fx + 6.4 * side, 2.45, fz + 5.0);
-      R3.pcam.lookAt(fx, 1.15, fz);
-      R3.pcam.fov = 42; R3.pcam.updateProjectionMatrix();
+      R3.pcam.position.set(fx + 4.0 * side, 1.95, fz + 3.3);
+      R3.pcam.lookAt(fx, 1.05, fz);
+      R3.pcam.fov = 40; R3.pcam.updateProjectionMatrix();
       return;
     }
   }
