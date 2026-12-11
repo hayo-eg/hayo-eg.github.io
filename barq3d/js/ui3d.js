@@ -1,7 +1,7 @@
 /* BARQ FC - UI: menus, keyboard, touch, main loop */
 'use strict';
 const $ = id => document.getElementById(id);
-const UI = { mode: 1, diff: 'medium', minutes: 5, scheme: 'A', teams: [0, 1], forms: ['4-3-3', '4-4-2'], playing: false, endShown: false, touch: matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window };
+const UI = { mode: 1, diff: 'medium', minutes: 5, scheme: 'A', teams: [0, 1], pool: 'league', forms: ['4-3-3', '4-4-2'], playing: false, endShown: false, touch: matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window };
 R3.touch = UI.touch;
 const FORM_KEYS = Object.keys(FORMATIONS);
 
@@ -18,16 +18,44 @@ function seg(id, key, cb) {
 }
 function setSeg(id, v) { $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v == v)); }
 
+// the picker cycles inside one pool: the Egyptian league, or the national sides
+function poolList() {
+  const out = [];
+  for (let i = 0; i < TEAMS.length; i++) if ((TEAMS[i].pool || 'league') === (UI.pool || 'league')) out.push(i);
+  return out.length ? out : [0];
+}
 function teamPicker(i) {
   const el = $('tp' + i);
   el.innerHTML = '<canvas width="128" height="128"></canvas><div class="nm"></div><div class="nav"><button data-d="1">▶</button><button data-d="-1">◀</button></div><div class="stat"></div><div class="lab">التشكيلة</div><div class="seg">' + FORM_KEYS.map(f => '<button data-f="' + f + '">' + f + '</button>').join('') + '</div>';
   el.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return; SFX.init(); SFX.click();
-    if (b.dataset.d) { UI.teams[i] = (UI.teams[i] + (+b.dataset.d) + TEAMS.length) % TEAMS.length; }
+    if (b.dataset.d) {
+      const list = poolList(), cur = list.indexOf(UI.teams[i]);
+      UI.teams[i] = list[((cur < 0 ? 0 : cur) + (+b.dataset.d) + list.length) % list.length];
+    }
     if (b.dataset.f) UI.forms[i] = b.dataset.f;
     drawTeamPicker(i);
   });
   drawTeamPicker(i);
+}
+// league / national switch, built here because the setup markup comes from the 2D page
+function buildPoolBar() {
+  const tp = $('tp0'); if (!tp) return;
+  const grid = tp.closest('.grid') || tp.parentNode;
+  const bar = document.createElement('div');
+  bar.id = 'poolbar'; bar.className = 'poolbar';
+  bar.innerHTML = '<button data-p="league" class="on">الدوري المصري</button><button data-p="national">منتخبات</button>';
+  grid.parentNode.insertBefore(bar, grid);
+  bar.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    SFX.init(); SFX.click();
+    UI.pool = b.dataset.p;
+    bar.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    const list = poolList();
+    UI.teams[0] = list[0];
+    UI.teams[1] = list[Math.min(1, list.length - 1)];
+    drawTeamPicker(0); drawTeamPicker(1);
+  });
 }
 function drawTeamPicker(i) {
   const el = $('tp' + i), tm = TEAMS[UI.teams[i]];
@@ -185,7 +213,7 @@ window.addEventListener('DOMContentLoaded', () => {
   initGL(); resize(); addEventListener('resize', () => { resize(); checkRotate(); }); addEventListener('orientationchange', () => setTimeout(() => { resize(); checkRotate(); }, 200));
   seg('segMode', 'mode'); seg('segDiff', 'diff'); seg('segMin', 'minutes'); seg('segScheme', 'scheme'); setSeg('segMin', UI.minutes);
   $('segScheme2').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; UI.scheme = b.dataset.v; setSeg('segScheme2', UI.scheme); setSeg('segScheme', UI.scheme); $('ctlBody').innerHTML = controlsHTML(UI.scheme); if (UI.playing) { G.cfg.scheme = UI.scheme; buildKeymap(G.cfg); KEYS = {}; } });
-  teamPicker(0); teamPicker(1);
+  buildPoolBar(); teamPicker(0); teamPicker(1);
   $('btnPlay').onclick = () => { SFX.init(); SFX.click(); show('setup'); };
   $('btnBack').onclick = () => show('splash');
   $('btnStart').onclick = startMatch;

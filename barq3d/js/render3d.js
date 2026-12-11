@@ -342,6 +342,26 @@ function syncNumbers() {
   const B = R3.numbers; if (!B) return;
   const pos = B.geo.attributes.position.array, uv = B.geo.attributes.uv.array;
   const n = Math.min(RIG_N, G.players.length);
+  // the rigged bodies wear the real team colours: club or national kit, and a
+  // keeper kit for the two goalkeepers, repainted whenever the teams change
+  {
+    const rk = G.teams[0].kit + '|' + G.teams[0].kit2 + '|' + G.teams[1].kit + '|' + G.teams[1].kit2;
+    if (R3.rigPlayers && rk !== R3._rigKitKey) {
+      R3._rigKitKey = rk;
+      const gkC = [0xf59e0b, 0x22d3ee];
+      for (let i = 0; i < n; i++) {
+        const pl = R3.rigPlayers[i], p = G.players[i];
+        if (!pl || !pl.setKit || !p) continue;
+        const tt = p.team || 0;
+        pl.setKit({
+          shirt: p.isGK ? gkC[tt] : G.teams[tt].kit,
+          shorts: p.isGK ? 0x111827 : G.teams[tt].kit2,
+          socks: p.isGK ? gkC[tt] : G.teams[tt].kit,
+          boots: 0x141414, skin: 0xc98d63
+        });
+      }
+    }
+  }
   const at = B.at;
   for (let i = 0; i < RIG_N; i++) {
     const p = G.players[i];
@@ -1402,11 +1422,31 @@ function render() {
 function drawCrest(ctx, x, y, r, tm) {
   // real club crest when the data pack supplied one, otherwise the drawn shape
   if (tm.crestImg && tm.crestImg.complete && tm.crestImg.naturalWidth) {
-    const d = r * 1.85;
     ctx.save(); ctx.translate(x, y);
-    ctx.beginPath(); ctx.arc(0, 0, d / 2, 0, Math.PI * 2); ctx.closePath();
-    ctx.clip();
-    ctx.drawImage(tm.crestImg, -d / 2, -d / 2, d, d);
+    if (tm.flag) {
+      // a national flag keeps its shape: rounded rectangle, not a roundel
+      const w = r * 1.92, h = w * (tm.crestImg.naturalHeight / tm.crestImg.naturalWidth);
+      const k = Math.min(w, h) * 0.12;
+      ctx.beginPath();
+      ctx.moveTo(-w / 2 + k, -h / 2); ctx.lineTo(w / 2 - k, -h / 2);
+      ctx.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + k);
+      ctx.lineTo(w / 2, h / 2 - k);
+      ctx.quadraticCurveTo(w / 2, h / 2, w / 2 - k, h / 2);
+      ctx.lineTo(-w / 2 + k, h / 2);
+      ctx.quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - k);
+      ctx.lineTo(-w / 2, -h / 2 + k);
+      ctx.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + k, -h / 2);
+      ctx.closePath();
+      ctx.save(); ctx.clip();
+      ctx.drawImage(tm.crestImg, -w / 2, -h / 2, w, h);
+      ctx.restore();
+      ctx.lineWidth = Math.max(2, r * 0.08); ctx.strokeStyle = 'rgba(226,232,240,.75)'; ctx.stroke();
+    } else {
+      const d = r * 1.85;
+      ctx.beginPath(); ctx.arc(0, 0, d / 2, 0, Math.PI * 2); ctx.closePath();
+      ctx.clip();
+      ctx.drawImage(tm.crestImg, -d / 2, -d / 2, d, d);
+    }
     ctx.restore();
     return;
   }

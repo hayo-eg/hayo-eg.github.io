@@ -124,3 +124,8 @@ label{display:block;margin:9px 0 4px;color:#94a3b8;font-size:12px}
   #hud3d .row3 .cr3{width:16px;height:16px;vertical-align:-4px}
   #hud3d .stam3{width:104px;height:4px;margin-top:3px}
 }
+
+/* league / national pool switch above the team pickers */
+.poolbar{display:flex;gap:6px;justify-content:center;margin:0 0 8px}
+.poolbar button{background:#1e293b;border:1px solid #334155;color:#cbd5e1;border-radius:999px;padding:6px 16px;font:700 13px Tahoma,Arial;cursor:pointer;touch-action:manipulation}
+.poolbar button.on{background:linear-gradient(#fde047,#f59e0b);color:#111827;border-color:#f59e0b}

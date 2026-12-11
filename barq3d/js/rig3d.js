@@ -239,32 +239,52 @@ window.RIG3D = (function () {
       var L2 = dx * dx + dy * dy + dz * dz || 1;
       return ((x - a.x) * dx + (y - a.y) * dy + (z - a.z) * dz) / L2;
     }
-    var cShirt = new T.Color(kit.shirt), cShorts = new T.Color(kit.shorts);
-    var cSocks = new T.Color(kit.socks), cBoots = new T.Color(kit.boots);
-    var cSkin = new T.Color(kit.skin), cHair = new T.Color(0x241a12);
-    var col = new Float32Array(pos.count * 3);
+    // which garment each vertex belongs to, worked out once from the skeleton;
+    // the colours are written from this afterwards, so a player can change kit
+    // (club, national side, keeper) without rebuilding any geometry
+    var part = new Uint8Array(pos.count);
     for (var v = 0; v < pos.count; v++) {
       var best = -1, bi = 0, k;
       for (k = 0; k < 4; k++) { var w = sw[v * 4 + k]; if (w > best) { best = w; bi = si[v * 4 + k]; } }
       var nm = bones[bi] ? bones[bi].name : '';
       var x = pos.getX(v), y = pos.getY(v), z = pos.getZ(v);
-      var c = cSkin;
-      if (/^(spine_|neck|clavicle)/.test(nm)) c = cShirt;
-      else if (nm === 'pelvis') c = (y > hipY + 0.085) ? cShirt : cShorts;
+      var pt = PART_SKIN;
+      if (/^(spine_|neck|clavicle)/.test(nm)) pt = PART_SHIRT;
+      else if (nm === 'pelvis') pt = (y > hipY + 0.085) ? PART_SHIRT : PART_SHORTS;
       else if (/^thigh_/.test(nm)) {
         var A = /_l$/.test(nm) ? thL : thR;
-        c = frac(A[0], A[1], x, y, z) < 0.45 ? cShorts : cSkin;
-      } else if (/^calf_/.test(nm)) c = (y < ankleY) ? cBoots : cSocks;
-      else if (/^foot_|^toe|^ball_/.test(nm)) c = cBoots;
+        pt = frac(A[0], A[1], x, y, z) < 0.45 ? PART_SHORTS : PART_SKIN;
+      } else if (/^calf_/.test(nm)) pt = (y < ankleY) ? PART_BOOTS : PART_SOCKS;
+      else if (/^foot_|^toe|^ball_/.test(nm)) pt = PART_BOOTS;
       else if (/^upperarm_/.test(nm)) {
         var B = /_l$/.test(nm) ? armL : armR;
-        c = frac(B[0], B[1], x, y, z) < 0.62 ? cShirt : cSkin;
-      } else if (nm === 'Head' || nm === 'head') c = (y > hairY) ? cHair : cSkin;
-      if (y < ankleY && !/^Head/.test(nm)) c = cBoots;
-      col[v * 3] = c.r; col[v * 3 + 1] = c.g; col[v * 3 + 2] = c.b;
+        pt = frac(B[0], B[1], x, y, z) < 0.62 ? PART_SHIRT : PART_SKIN;
+      } else if (nm === 'Head' || nm === 'head') pt = (y > hairY) ? PART_HAIR : PART_SKIN;
+      if (y < ankleY && !/^Head/.test(nm)) pt = PART_BOOTS;
+      part[v] = pt;
     }
-    g.setAttribute('color', new T.BufferAttribute(col, 3));
+    g.setAttribute('color', new T.BufferAttribute(new Float32Array(pos.count * 3), 3));
+    g.userData.part = part;
+    applyKit(g, kit);
     return stripAttrs(g);
+  }
+
+  var PART_SKIN = 0, PART_SHIRT = 1, PART_SHORTS = 2, PART_SOCKS = 3, PART_BOOTS = 4, PART_HAIR = 5;
+
+  // write the kit colours onto the body surface from the garment map
+  function applyKit(g, kit) {
+    var part = g.userData.part, col = g.attributes.color, a = col.array;
+    if (!part || !a) return;
+    var pal = [
+      new T.Color(kit.skin === undefined ? 0xc98d63 : kit.skin),
+      new T.Color(kit.shirt), new T.Color(kit.shorts), new T.Color(kit.socks),
+      new T.Color(kit.boots === undefined ? 0x141414 : kit.boots), new T.Color(0x241a12)
+    ];
+    for (var v = 0; v < part.length; v++) {
+      var c = pal[part[v]] || pal[0];
+      a[v * 3] = c.r; a[v * 3 + 1] = c.g; a[v * 3 + 2] = c.b;
+    }
+    col.needsUpdate = true;
   }
 
   function buildKit(root, skeleton, kit, srcGeo) {
@@ -457,7 +477,9 @@ window.RIG3D = (function () {
       a.enabled = true; a.setEffectiveWeight(0); a.play();
       actions[name] = a;
     });
-    return { group: c, mixer: mixer, actions: actions, cur: null, mesh: mesh, reach: reach, cheer: cheer, armUp: armUp, hand: hand };
+    function setKit(k) { try { applyKit(mesh.geometry, k); } catch (e) { } }
+    return { group: c, mixer: mixer, actions: actions, cur: null, mesh: mesh, reach: reach,
+             cheer: cheer, armUp: armUp, hand: hand, setKit: setKit };
   }
 
   // sim state -> clip
