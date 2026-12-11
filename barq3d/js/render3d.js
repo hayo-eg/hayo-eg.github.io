@@ -44,14 +44,14 @@ function crowdTexture(THREE) {
   // one tile is 14 m of stand: 14 rows of seats, about half a metre per person
   const rows = 14, perRow = 28;
   const rowH = H / rows, colW = W / perRow;
-  const shirts = ['#2b3646', '#1f2937', '#39485c', '#5b6675', '#7f1d1d', '#b91c1c',
-                  '#1e3a8a', '#0f766e', '#cbd5e1', '#e2e8f0', '#f59e0b', '#334155'];
+  const shirts = ['#2b3646', '#1f2937', '#39485c', '#4b5563', '#7f1d1d', '#b91c1c',
+                  '#1e3a8a', '#0f766e', '#94a3b8', '#334155', '#a16207', '#3f3f46'];
   const skins = ['#c98d63', '#a86f4a', '#8d5a3b', '#e0b08a', '#6f4630'];
   // terracing: a shadow line under every row and a faint edge on top of it
   for (let r = 0; r < rows; r++) {
     c.fillStyle = 'rgba(0,0,0,0.45)';
     c.fillRect(0, r * rowH + rowH - 3, W, 3);
-    c.fillStyle = 'rgba(148,163,184,0.06)';
+    c.fillStyle = 'rgba(148,163,184,0.035)';
     c.fillRect(0, r * rowH, W, 1);
   }
   for (let r = 0; r < rows; r++) {
@@ -536,9 +536,12 @@ function initGL() {
     const outW = 26, riseTo = 9.5;
     const verts = [], uvs = [], idx = [];
     let base = 0;
+    // the bank is a 27 m slope: the crowd tile has to repeat up it as well as
+    // along it, or every spectator is stretched into a streak
+    const VREP = 2;
     const quad = (ax, az, bx, bz, cx, cz, dx, dz, uRep) => {
       verts.push(ax, 0.35, az, bx, 0.35, bz, cx, riseTo, cz, dx, riseTo, dz);
-      uvs.push(0, 0, uRep, 0, uRep, 1, 0, 1);
+      uvs.push(0, 0, uRep, 0, uRep, VREP, 0, VREP);
       idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
       base += 4;
     };
