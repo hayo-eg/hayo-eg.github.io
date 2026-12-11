@@ -167,6 +167,37 @@ function tube(a, b, rTop, rBot, idx, seg){
   return skinTo(g, idx, g.attributes.position.count);
 }
 
+function stripAttrs(geo){
+  const keep = ['position','normal','uv','skinIndex','skinWeight','color'];
+  for (const k of Object.keys(geo.attributes)) if (keep.indexOf(k) < 0) geo.deleteAttribute(k);
+  return geo;
+}
+
+// robust indexed concat: every piece keeps its own vertices and indices
+function concatIndexed(geos){
+  const attrs = ['position','normal','uv','skinIndex','skinWeight','color'];
+  let vTotal = 0, iTotal = 0;
+  for (const g of geos){ vTotal += g.attributes.position.count; iTotal += g.index ? g.index.count : g.attributes.position.count; }
+  const out = new THREE.BufferGeometry();
+  for (const a of attrs){
+    const first = geos[0].attributes[a];
+    if (!first) continue;
+    const arr = new (first.array.constructor)(vTotal * first.itemSize);
+    let off = 0;
+    for (const g of geos){ const at = g.attributes[a]; if (!at) continue; arr.set(at.array, off); off += at.array.length; }
+    out.setAttribute(a, new THREE.BufferAttribute(arr, first.itemSize));
+  }
+  const idx = new (geos[0].index.array.constructor)(iTotal);
+  let io = 0, vo = 0;
+  for (const g of geos){
+    const gi = g.index.array;
+    for (let k = 0; k < gi.length; k++) idx[io + k] = gi[k] + vo;
+    io += gi.length; vo += g.attributes.position.count;
+  }
+  out.setIndex(new THREE.BufferAttribute(idx, 1));
+  return out;
+}
+
 // two-bone blend so a long piece stays glued at both ends
 function tubeBlend(a, b, rTop, rBot, boneA, boneB, seg){
   const g = tube(a, b, rTop, rBot, boneA, seg);
