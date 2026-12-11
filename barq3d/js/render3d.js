@@ -32,36 +32,65 @@ function mk2d(w, h) { const c = document.createElement('canvas'); c.width = w; c
 
 /* ---------------- textures ---------------- */
 function crowdTexture(THREE) {
-  // Tiled crowd: rows of tiny heads on a dark bank. One texture, no geometry per
-  // person, which is the only way a full stadium fits a phone budget.
-  const W = 512, H = 256;
+  // Tiled crowd: a spectator is a head over a pair of shoulders, not a dot.
+  // Drawn once into a texture and tiled across the banks, so a full stadium
+  // still costs one draw call and no geometry per person.
+  const W = 1024, H = 512;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const c = cv.getContext('2d');
   const g = c.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, '#080d16'); g.addColorStop(0.5, '#0d1420'); g.addColorStop(1, '#141d2c');
+  g.addColorStop(0, '#0a1019'); g.addColorStop(0.55, '#0d1420'); g.addColorStop(1, '#1a2436');
   c.fillStyle = g; c.fillRect(0, 0, W, H);
-  c.fillStyle = 'rgba(255,255,255,0.05)';
-  for (let x = 0; x < W; x += 64) c.fillRect(x, 0, 2, H);
-  c.fillStyle = 'rgba(0,0,0,0.35)';
-  for (let r = 0; r < 13; r++) c.fillRect(0, 6 + r * ((H - 12) / 13), W, 2);
-  // mostly dark clothing with a few bright shirts: a full stand of white shirts
-  // shimmers on a phone and reads as noise
-  const shirts = ['#334155', '#1f2937', '#475569', '#7f1d1d', '#1e3a8a', '#3f3f46', '#0f766e', '#b91c1c', '#e2e8f0', '#fbbf24'];
-  const rows = 13, perRow = 26;
+  // one tile is 14 m of stand: 14 rows of seats, about half a metre per person
+  const rows = 14, perRow = 28;
+  const rowH = H / rows, colW = W / perRow;
+  const shirts = ['#2b3646', '#1f2937', '#39485c', '#5b6675', '#7f1d1d', '#b91c1c',
+                  '#1e3a8a', '#0f766e', '#cbd5e1', '#e2e8f0', '#f59e0b', '#334155'];
+  const skins = ['#c98d63', '#a86f4a', '#8d5a3b', '#e0b08a', '#6f4630'];
+  // terracing: a shadow line under every row and a faint edge on top of it
   for (let r = 0; r < rows; r++) {
-    const y = 10 + r * ((H - 16) / rows);
+    c.fillStyle = 'rgba(0,0,0,0.45)';
+    c.fillRect(0, r * rowH + rowH - 3, W, 3);
+    c.fillStyle = 'rgba(148,163,184,0.06)';
+    c.fillRect(0, r * rowH, W, 1);
+  }
+  for (let r = 0; r < rows; r++) {
+    const base = r * rowH + rowH * 0.88;
+    const dim = 0.66 + 0.34 * (r / rows);          // the back of the bank is darker
     for (let i = 0; i < perRow; i++) {
-      const x = (i + (r % 2 ? 0.5 : 0)) * (W / perRow) + (Math.random() - 0.5) * 3;
+      const x = (i + (r % 2 ? 0.5 : 0)) * colW + (Math.random() - 0.5) * 4;
+      const sw = colW * (0.60 + Math.random() * 0.14);
+      const sh = rowH * (0.40 + Math.random() * 0.12);
+      c.globalAlpha = dim * (0.82 + Math.random() * 0.18);
+      // shoulders: a rounded block, so the silhouette reads as a person
       c.fillStyle = shirts[(Math.random() * shirts.length) | 0];
-      c.globalAlpha = 0.55 + Math.random() * 0.3;
-      c.beginPath(); c.arc(x, y, 3.6 + Math.random() * 1.4, 0, Math.PI * 2); c.fill();
+      c.beginPath();
+      c.moveTo(x - sw / 2, base);
+      c.quadraticCurveTo(x - sw / 2, base - sh, x - sw * 0.16, base - sh);
+      c.lineTo(x + sw * 0.16, base - sh);
+      c.quadraticCurveTo(x + sw / 2, base - sh, x + sw / 2, base);
+      c.closePath(); c.fill();
+      // head
+      c.fillStyle = skins[(Math.random() * skins.length) | 0];
+      c.beginPath();
+      c.arc(x + (Math.random() - 0.5) * 2, base - sh - colW * 0.16, colW * 0.16, 0, Math.PI * 2);
+      c.fill();
+      // the odd raised arm or scarf, so the bank is not a pattern
+      if (Math.random() < 0.07) {
+        c.strokeStyle = c.fillStyle;
+        c.lineWidth = Math.max(2, colW * 0.09);
+        c.beginPath();
+        c.moveTo(x + sw * 0.3, base - sh * 0.8);
+        c.lineTo(x + sw * 0.5, base - sh * 1.9);
+        c.stroke();
+      }
       c.globalAlpha = 1;
     }
   }
   const tex = new THREE.CanvasTexture(cv);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;   // the bank is viewed at a grazing angle: without this it shimmers
+  tex.anisotropy = 8;   // the bank is viewed at a grazing angle: without this it shimmers
   return tex;
 }
 
@@ -514,7 +543,7 @@ function initGL() {
       base += 4;
     };
     const X = halfW + 4, Z = halfD + 4;
-    const lenU = (X * 2) / 22;
+    const lenU = (X * 2) / 14;
     quad(-X, -Z, X, -Z, X, -Z - outW, -X, -Z - outW, lenU);
     quad(X, Z, -X, Z, -X, Z + outW, X, Z + outW, lenU);
     quad(X, -Z, X, Z, X + outW, Z, X + outW, -Z, (Z * 2) / 14);
