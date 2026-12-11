@@ -156,14 +156,17 @@ async function makeQuat(n){
   for (let i = 0; i < n; i++){
     const s = spots[i];
     const c = skinClone(src);
-    const keep = [];
-    c.traverse(o => { if (o.isSkinnedMesh && /Sphere/.test(o.name)) keep.push(o); });
-    if (!keep.length) c.traverse(o => { if (o.isSkinnedMesh) keep.push(o); });
-    const geos = keep.map(m => m.geometry.clone());
-    const mg = geos.length > 1 ? mergeGeometries(geos, false) : geos[0];
-    const skeleton = keep[0].skeleton;
+    // the body is the heaviest skinned mesh; hair and eyes are dropped (invisible at match distance)
+    let best = null;
+    c.traverse(o => {
+      if (!o.isSkinnedMesh) return;
+      if (!best || o.geometry.attributes.position.count > best.geometry.attributes.position.count) best = o;
+    });
+    const keep = [best];
+    const mg = best.geometry.clone();
+    const skeleton = best.skeleton;
     const body = new THREE.SkinnedMesh(mg, mat);
-    body.bind(skeleton, keep[0].bindMatrix);
+    body.bind(skeleton, best.bindMatrix);
     body.frustumCulled = false;
     colourByBone(mg, skeleton.bones, KIT[s.team]);
     keep.forEach(m => m.parent && m.parent.remove(m));
