@@ -208,6 +208,60 @@ window.RIG3D = (function () {
     return g;
   }
 
+  // The kit is painted onto the body's own surface instead of built as tubes
+  // around it. A tube can always be narrower than the arm inside it somewhere,
+  // which is what produced bare patches, shoulder pads and sock barrels; a
+  // painted surface cannot separate from the body, because it is the body.
+  function paintBody(srcGeo, root, skeleton, kit) {
+    var g = srcGeo.clone();
+    var pos = g.attributes.position;
+    var si = g.attributes.skinIndex.array, sw = g.attributes.skinWeight.array;
+    var bones = skeleton.bones, idx = {}, i;
+    for (i = 0; i < bones.length; i++) idx[bones[i].name] = i;
+    root.updateMatrixWorld(true);
+    bones.forEach(function (b) { b.updateWorldMatrix(true, false); });
+    var P = function (n) {
+      return idx[n] === undefined ? null : root.worldToLocal(bones[idx[n]].getWorldPosition(new T.Vector3()));
+    };
+    var M = measureBones(srcGeo, function (n) { return P(n) || new T.Vector3(); }, bones);
+    var hipY = P('pelvis').y;
+    var headP = P('Head') || P('head');
+    var headR = (M['Head'] && M['Head'].r) || 0.098;
+    var hairY = headP.y + headR * 0.52;
+    var armL = [P('upperarm_l'), P('lowerarm_l')], armR = [P('upperarm_r'), P('lowerarm_r')];
+    var thL = [P('thigh_l'), P('calf_l')], thR = [P('thigh_r'), P('calf_r')];
+    function frac(a, b, x, y, z) {
+      var dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+      var L2 = dx * dx + dy * dy + dz * dz || 1;
+      return ((x - a.x) * dx + (y - a.y) * dy + (z - a.z) * dz) / L2;
+    }
+    var cShirt = new T.Color(kit.shirt), cShorts = new T.Color(kit.shorts);
+    var cSocks = new T.Color(kit.socks), cBoots = new T.Color(kit.boots);
+    var cSkin = new T.Color(kit.skin), cHair = new T.Color(0x241a12);
+    var col = new Float32Array(pos.count * 3);
+    for (var v = 0; v < pos.count; v++) {
+      var best = -1, bi = 0, k;
+      for (k = 0; k < 4; k++) { var w = sw[v * 4 + k]; if (w > best) { best = w; bi = si[v * 4 + k]; } }
+      var nm = bones[bi] ? bones[bi].name : '';
+      var x = pos.getX(v), y = pos.getY(v), z = pos.getZ(v);
+      var c = cSkin;
+      if (/^(spine_|neck|clavicle)/.test(nm)) c = cShirt;
+      else if (nm === 'pelvis') c = (y > hipY + 0.085) ? cShirt : cShorts;
+      else if (/^thigh_/.test(nm)) {
+        var A = /_l$/.test(nm) ? thL : thR;
+        c = frac(A[0], A[1], x, y, z) < 0.45 ? cShorts : cSkin;
+      } else if (/^calf_/.test(nm)) c = cSocks;
+      else if (/^foot_/.test(nm)) c = cBoots;
+      else if (/^upperarm_/.test(nm)) {
+        var B = /_l$/.test(nm) ? armL : armR;
+        c = frac(B[0], B[1], x, y, z) < 0.62 ? cShirt : cSkin;
+      } else if (nm === 'Head' || nm === 'head') c = (y > hairY) ? cHair : cSkin;
+      col[v * 3] = c.r; col[v * 3 + 1] = c.g; col[v * 3 + 2] = c.b;
+    }
+    g.setAttribute('color', new T.BufferAttribute(col, 3));
+    return stripAttrs(g);
+  }
+
   function buildKit(root, skeleton, kit, srcGeo) {
     var HAIR = 0x241a12;
     root.updateMatrixWorld(true);
@@ -337,7 +391,7 @@ window.RIG3D = (function () {
     var junk = [];
     c.traverse(function (o) { if (o.isMesh) junk.push(o); });
     junk.forEach(function (m) { if (m.parent) m.parent.remove(m); });
-    var geo = concatIndexed([tint(srcGeo.clone(), kit.skin), buildKit(c, cloneSkel, kit, srcGeo)]);
+    var geo = paintBody(srcGeo, c, cloneSkel, kit);
     var mesh = new T.SkinnedMesh(geo, new T.MeshLambertMaterial({ vertexColors: true }));
     mesh.bind(cloneSkel, cloneBind);
     mesh.frustumCulled = false;
