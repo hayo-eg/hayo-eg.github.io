@@ -22,6 +22,7 @@ const LOAD = parseFloat(Q.get('load') || '0');
 const WARM = parseInt(Q.get('warm') || '60', 10);
 const FRAMES = parseInt(Q.get('frames') || '240', 10);
 const CLIP = Q.get('clip') || 'Jog_Fwd_Loop';
+const KITON = Q.get('kit') !== '0';
 const CAM  = Q.get('cam') || 'match';
 const out = document.getElementById('out');
 const DEBUG = Q.get('debug') === '1';
@@ -135,31 +136,69 @@ function formation(n){
 
 // ---- Quaternius body: one skinned mesh, flat kit colours from the bone each vertex follows ----
 const KIT = [
-  { shirt: 0xc0392b, shorts: 0xf2f2f2, socks: 0xc0392b },  // Al Ahly red
-  { shirt: 0xf2f2f2, shorts: 0xc0392b, socks: 0xf2f2f2 }   // Zamalek white
+  { shirt: 0xc0392b, shorts: 0xf2f2f2, socks: 0xc0392b, boots: 0x141414 },  // Al Ahly red
+  { shirt: 0xf2f2f2, shorts: 0xc0392b, socks: 0xf2f2f2, boots: 0x141414 }   // Zamalek white
 ];
 const SKIN = 0xc98d63;
 
-function colourByBone(geo, bones, kit){
-  const si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight, pos = geo.attributes.position;
-  const col = new Float32Array(pos.count * 3);
-  const c = new THREE.Color();
-  const isShirt = /spine|clavicle|upperarm|lowerarm|neck|pelvis/i;
-  const isShorts = /thigh/i;
-  const isSocks = /calf|foot|ball/i;
-  const isSkin = /head|hand/i;
-  for (let v = 0; v < pos.count; v++){
-    let best = 0, bw = -1;
-    for (let k = 0; k < 4; k++){ const w = sw.getComponent(v,k); if (w > bw){ bw = w; best = si.getComponent(v,k); } }
-    const name = (bones[best] && bones[best].name) || '';
-    if (isSkin.test(name)) c.setHex(SKIN);
-    else if (isShirt.test(name)) c.setHex(kit.shirt);
-    else if (isShorts.test(name)) c.setHex(kit.shorts);
-    else if (isSocks.test(name)) c.setHex(kit.socks);
-    else c.setHex(kit.shirt);
-    col[v*3] = c.r; col[v*3+1] = c.g; col[v*3+2] = c.b;
+function tintGeometry(geo, hex){
+  const n = geo.attributes.position.count, col = new Float32Array(n*3), c = new THREE.Color(hex);
+  for (let v = 0; v < n; v++){ col[v*3]=c.r; col[v*3+1]=c.g; col[v*3+2]=c.b; }
+  geo.setAttribute('color', new THREE.BufferAttribute(col,3));
+  return geo;
+}
+
+function skinTo(geo, idx, count){
+  const si = new Uint16Array(count*4), sw = new Float32Array(count*4);
+  for (let v = 0; v < count; v++){ si[v*4]=idx; sw[v*4]=1; }
+  geo.setAttribute('skinIndex', new THREE.BufferAttribute(si,4));
+  geo.setAttribute('skinWeight', new THREE.BufferAttribute(sw,4));
+  return geo;
+}
+
+function tube(a, b, rTop, rBot, idx, seg){
+  const dir = new THREE.Vector3().subVectors(b, a);
+  const len = dir.length();
+  const g = new THREE.CylinderGeometry(rTop, rBot, len, seg || 8, 1, true);
+  g.translate(0, len/2, 0);
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0), dir.clone().normalize());
+  g.applyQuaternion(q);
+  g.translate(a.x, a.y, a.z);
+  return skinTo(g, idx, g.attributes.position.count);
+}
+
+// a football kit built on the real skeleton: shirt with sleeves, shorts, socks, boots
+function stripAttrs(geo){
+  const keep = ['position','normal','uv','skinIndex','skinWeight','color'];
+  for (const k of Object.keys(geo.attributes)) if (keep.indexOf(k) < 0) geo.deleteAttribute(k);
+  return geo;
+}
+
+function buildKit(root, skeleton, kit){
+  root.updateMatrixWorld(true);
+  const idx = {}; skeleton.bones.forEach((b,i) => { idx[b.name] = i; });
+  const bones = skeleton.bones;
+  bones.forEach(b => b.updateWorldMatrix(true, false));
+  const P = n => root.worldToLocal(bones[idx[n]].getWorldPosition(new THREE.Vector3()));
+  const mid = (a,b) => a.clone().add(b).multiplyScalar(0.5);
+  const pelvis = P('pelvis'), sp1 = P('spine_01'), sp3 = P('spine_03');
+  const parts = [];
+  parts.push(tintGeometry(tube(pelvis, sp3, 0.215, 0.175, idx['spine_01'], 10), kit.shirt));
+  for (const side of ['l','r']){
+    const up = P('upperarm_'+side), lo = P('lowerarm_'+side);
+    parts.push(tintGeometry(tube(up, mid(up,lo), 0.085, 0.070, idx['upperarm_'+side], 7), kit.shirt));
   }
-  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  parts.push(tintGeometry(tube(pelvis, mid(pelvis, sp1), 0.205, 0.195, idx['pelvis'], 10), kit.shorts));
+  for (const side of ['l','r']){
+    const th = P('thigh_'+side), ca = P('calf_'+side), ft = P('foot_'+side);
+    parts.push(tintGeometry(tube(th, mid(th,ca), 0.125, 0.105, idx['thigh_'+side], 8), kit.shorts));
+    parts.push(tintGeometry(tube(mid(th,ca), ft, 0.078, 0.062, idx['calf_'+side], 8), kit.socks));
+    const g = new THREE.BoxGeometry(0.105, 0.075, 0.235);
+    g.translate(ft.x, ft.y - 0.045, ft.z + 0.02);
+    parts.push(tintGeometry(skinTo(g, idx['foot_'+side], g.attributes.position.count), kit.boots));
+  }
+  parts.forEach(stripAttrs);
+  return mergeGeometries(parts, false);
 }
 
 async function makeQuat(n){
@@ -185,12 +224,16 @@ async function makeQuat(n){
       if (!o.isSkinnedMesh) return;
       if (!best || o.geometry.attributes.position.count > best.geometry.attributes.position.count) best = o;
     });
-    const mg = best.geometry.clone();
+    let mg = best.geometry.clone();
+    tintGeometry(mg, SKIN);
+    if (KITON){
+      const kitGeo = buildKit(c, best.skeleton, KIT[s.team]);
+      if (kitGeo) mg = mergeGeometries([stripAttrs(mg), kitGeo], false) || mg;
+    }
     const skeleton = best.skeleton;
     const body = new THREE.SkinnedMesh(mg, mat);
     body.bind(skeleton, best.bindMatrix);
     body.frustumCulled = false;
-    colourByBone(mg, skeleton.bones, KIT[s.team]);
     // every original mesh goes: the merged body is a clone, so nothing is drawn twice
     const junk = []; c.traverse(o => { if (o.isMesh) junk.push(o); });
     junk.forEach(m => m.parent && m.parent.remove(m));
