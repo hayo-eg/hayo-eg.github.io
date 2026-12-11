@@ -645,7 +645,7 @@ function initGL() {
 
   // referee's card: one small plane, shown above the offender for the length of
   // the sim's cardShow timer. Billboards to whichever camera is live.
-  cardMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.7),
+  cardMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.88),
     new THREE.MeshBasicMaterial({ map: cardTexture(THREE, '#facc15'), side: THREE.DoubleSide, transparent: true, opacity: 0.98 }));
   cardMesh.userData.texYellow = cardMesh.material.map;
   cardMesh.userData.texRed = cardTexture(THREE, '#dc2626');
@@ -1007,6 +1007,7 @@ function rigFallback(why) {
   console.warn('RIG3D off, capsules play instead: ' + why);
   if (R3.rigPlayers) for (const pl of R3.rigPlayers) if (pl.group && pl.group.parent) pl.group.parent.remove(pl.group);
   R3.rigPlayers = null;
+  R3.rigRef = null;
   for (const name of RIG_PARTS) rigIM[name].visible = true;
   if (faceIM) faceIM.visible = true;
 }
@@ -1025,6 +1026,9 @@ function initRigged() {
         if (!pl || !pl.group) throw new Error('player ' + i + ' did not build');
         built.push(pl);
       }
+      // referee: a rigged figure in black, so a card has someone showing it
+      const refPl = window.RIG3D.makePlayer(2);
+      if (refPl && refPl.group) { built.push(refPl); R3.rigRef = refPl; }
     } catch (e) { rigFallback(e && e.message || 'player build failed'); return; }
     for (const pl of built) R3.scene.add(pl.group);
     R3.rigPlayers = built;
@@ -1051,10 +1055,17 @@ function syncPlayers(dt, now) {
   const T0 = G.teams && G.teams[0];
   const heroP = (T0 && T0.ctrl) || G.players[10] || null;
   let heroPlaced = false;
+  // goal celebration state, read straight off the sim's goal phase
+  const cele = (G.phase === 'goal' && G.goalInfo)
+    ? { team: G.goalInfo.team, t: G.goalInfo.t || 0, scorer: G.goalInfo.scorer } : null;
+  const celeW = cele ? Math.min(1, Math.max(0, (cele.t - 0.45) / 0.30)) : 0;
   for (let i = 0; i < n; i++) {
     const p = G.players[i];
     const rig = rigs[i];
     const isHero = p === heroP && !p.red;
+    // the capsule path celebrates off p.celeb; the sim never sets it, so the
+    // renderer drives it from the goal phase (3D only, nothing shared changes)
+    p.celeb = (cele && cele.team === p.team && !p.isGK) ? celeW : 0;
     if (p.red) {
       rig.root.position.set(WX(p.x), -50, WZ(p.y));
       rig.root.quaternion.setFromAxisAngle(upV, 0);
@@ -1064,7 +1075,7 @@ function syncPlayers(dt, now) {
       if (R3.rigPlayers && R3.rigPlayers[i]) {
         const pl = R3.rigPlayers[i];
         pl.group.position.copy(rig.root.position);
-        try { window.RIG3D.update(pl, p, dt); }
+        try { window.RIG3D.update(pl, p, dt, cele); }
         catch (e) { rigFallback('update threw: ' + (e && e.message)); }
       }
     }
@@ -1153,6 +1164,24 @@ function placeRing(idx, x, y, on) {
   ringIM.setMatrixAt(idx, d3.matrix);
 }
 
+function syncRef(dt) {
+  const pl = R3.rigRef;
+  if (!pl || !pl.group) return;
+  const r = G.ref;
+  if (R3.rigDead || !r) { pl.group.visible = false; return; }
+  pl.group.visible = true;
+  pl.group.position.set(WX(r.x), 0, WZ(r.y));
+  const yaw = Math.atan2(Math.cos(r.face), Math.sin(r.face));
+  pl.group.quaternion.setFromAxisAngle(upV, yaw);
+  // the sim already walks the referee around; give him just enough state to be
+  // posed by the same rig code as the players
+  const stub = { vx: r.vx || 0, vy: r.vy || 0, face: r.face, team: 2, isGK: false,
+                 diveT: 0, x: r.x, y: r.y };
+  try { window.RIG3D.update(pl, stub, dt, null); } catch (e) { return; }
+  // card: arm straight up for as long as the sim holds the card
+  if (r.card && r.cardT > 0 && pl.armUp) pl.armUp(Math.min(1, r.cardT / 0.35));
+}
+
 function syncCard(dt) {
   if (!cardMesh) return;
   const cs = G.cardShow;
@@ -1162,8 +1191,14 @@ function syncCard(dt) {
   R3._cardT -= dt;
   if (R3._cardT <= 0) { cardMesh.visible = false; return; }
   const life = Math.max(0, Math.min(1, R3._cardT / 2.6));
-  const y = 1.85 + (1 - life) * 0.45;            // rises as it fades
-  cardMesh.position.set(WX(cs.x), y, WZ(cs.y));
+  // shown from the referee's raised hand when he is on screen, otherwise over
+  // the offender's head as before
+  const r = G.ref;
+  const useRef = !!(r && R3.rigRef && R3.rigRef.group && R3.rigRef.group.visible);
+  const cx2 = useRef ? WX(r.x) : WX(cs.x);
+  const cz2 = useRef ? WZ(r.y) : WZ(cs.y);
+  const y = (useRef ? 2.25 : 1.85) + (1 - life) * 0.35;            // rises as it fades
+  cardMesh.position.set(cx2, y, cz2);
   const ac = R3.view === 'broadcast' ? R3.pcam : R3.cam;
   if (ac) cardMesh.quaternion.copy(ac.quaternion);
   cardMesh.material.map = cs.kind === 'red' ? cardMesh.userData.texRed : cardMesh.userData.texYellow;
@@ -1247,7 +1282,7 @@ function updateCamera(dt) {
     const visH = 2 * Math.sqrt(camY * camY + camZOff * camZOff) * Math.tan(fovDeg * Math.PI / 360);
     const bAspect = R3.vw / Math.max(1, R3.vh);
     const visW = visH * bAspect;
-    const limX = Math.max(0, (P.L * SC) / 2 - visW / 2 + 2);
+    const limX = Math.max(0, (P.L * SC) / 2 - visW / 2 + 6);
     const limZ = Math.max(0, (P.W * SC) / 2 - visH / 2 + 2);
     R3.cx = Math.max(-limX, Math.min(limX, R3.cx));
     R3.cz = Math.max(-limZ, Math.min(limZ, R3.cz));
@@ -1279,8 +1314,12 @@ function computePerf() {
   R3.perf.fps = Math.round(1000 / ms);
   R3.perf.low = Math.round(1000 / Math.max(1, worst));
   if (R3._perfEl) {
-    R3._perfEl.textContent = 'FPS ' + R3.perf.fps + ' · ' + R3.perf.ms + 'ms · min ' + R3.perf.low +
-      ' · ' + R3.perf.calls + 'dc · ' + (Math.round(R3.perf.tris / 100) / 10) + 'kt · x' + R3.dpr.toFixed(2) + (R3.stress ? ' · STRESS' : '');
+    // on a phone the full meter is wider than the screen and covers the
+    // scoreboard, so narrow screens get the number only
+    R3._perfEl.textContent = R3.vw < 760
+      ? 'FPS ' + R3.perf.fps
+      : 'FPS ' + R3.perf.fps + ' · ' + R3.perf.ms + 'ms · min ' + R3.perf.low +
+        ' · ' + R3.perf.calls + 'dc · ' + (Math.round(R3.perf.tris / 100) / 10) + 'kt · x' + R3.dpr.toFixed(2) + (R3.stress ? ' · STRESS' : '');
   }
 }
 
@@ -1290,6 +1329,7 @@ function render() {
   const dt = R3._last ? Math.min(0.05, (now - R3._last) / 1000) : 0.016;
   R3._last = now;
   syncPlayers(dt, now);
+  syncRef(dt);
   syncBall(dt);
   syncCard(dt);
   syncMarkers();

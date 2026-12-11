@@ -118,7 +118,7 @@ label{display:block;margin:9px 0 4px;color:#94a3b8;font-size:12px}
 #hud3d .stam3{margin:4px auto 0;width:132px;height:5px;border-radius:3px;background:rgba(2,6,23,.66);border:1px solid rgba(148,163,184,.35);overflow:hidden}
 #hud3d .stam3 i{display:block;height:100%;width:100%;background:#4ade80;transition:width .12s linear,background .2s linear}
 @media (max-width:760px){
-  #hud3d{top:4px;max-width:calc(100vw - 12px)}
+  #hud3d{top:52px;max-width:calc(100vw - 12px)}
   #hud3d .row3{gap:5px;font-size:11px;padding:3px 7px}
   #hud3d .row3 i{font-size:10px}
   #hud3d .row3 .cr3{width:16px;height:16px;vertical-align:-4px}

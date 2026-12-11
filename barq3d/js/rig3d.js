@@ -11,7 +11,9 @@ window.RIG3D = (function () {
   var srcGeo = null, srcSkel = null, srcBind = null, cloneFn = null;
   var KIT = [
     { shirt: 0xc0392b, shorts: 0xf2f2f2, socks: 0xc0392b, boots: 0x141414, skin: 0xc98d63 },
-    { shirt: 0xf2f2f2, shorts: 0xc0392b, socks: 0xf2f2f2, boots: 0x141414, skin: 0xc98d63 }
+    { shirt: 0xf2f2f2, shorts: 0xc0392b, socks: 0xf2f2f2, boots: 0x141414, skin: 0xc98d63 },
+    // referee: black shirt, shorts and socks, so the card has someone showing it
+    { shirt: 0x161a22, shorts: 0x161a22, socks: 0x161a22, boots: 0x0b0e14, skin: 0xc98d63 }
   ];
 
   function tint(geo, hex) {
@@ -416,6 +418,26 @@ window.RIG3D = (function () {
       if (fL && baseA.fl) { fL.quaternion.copy(baseA.fl); }
       if (fR && baseA.fr) { fR.quaternion.copy(baseA.fr); }
     }
+    // goal celebration: both arms thrown up, with a small splay so it reads as
+    // a V rather than two arms stuck together above the head
+    function cheer(e) {
+      if (!baseA || !aL) return;
+      var qz = new T.Quaternion();
+      qx.setFromAxisAngle(AX, -2.35 * e);
+      qz.setFromAxisAngle(ZV, 0.42 * e);
+      aL.quaternion.copy(baseA.l).multiply(qx).multiply(qz);
+      qz.setFromAxisAngle(ZV, -0.42 * e);
+      aR.quaternion.copy(baseA.r).multiply(qx).multiply(qz);
+      if (fL && baseA.fl) fL.quaternion.copy(baseA.fl);
+      if (fR && baseA.fr) fR.quaternion.copy(baseA.fr);
+    }
+    // referee holding the card up: right arm straight overhead
+    function armUp(e) {
+      if (!baseA || !aR) return;
+      qx.setFromAxisAngle(AX, -2.55 * e);
+      aR.quaternion.copy(baseA.r).multiply(qx);
+      if (fR && baseA.fr) fR.quaternion.copy(baseA.fr);
+    }
     var mixer = new T.AnimationMixer(c);
     c.userData.reach = reach;
     var actions = {};
@@ -424,7 +446,7 @@ window.RIG3D = (function () {
       a.enabled = true; a.setEffectiveWeight(0); a.play();
       actions[name] = a;
     });
-    return { group: c, mixer: mixer, actions: actions, cur: null, mesh: mesh, reach: reach };
+    return { group: c, mixer: mixer, actions: actions, cur: null, mesh: mesh, reach: reach, cheer: cheer, armUp: armUp };
   }
 
   // sim state -> clip
@@ -449,7 +471,7 @@ window.RIG3D = (function () {
     QR = new T.Quaternion();
   }
 
-  function update(pl, p, dt) {
+  function update(pl, p, dt, cele) {
     ensureVectors();
     var spd = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
     var runW = Math.min(1, spd / 165);
@@ -525,8 +547,20 @@ window.RIG3D = (function () {
       else if (pl.cur === 'Jump_Land') ts = 1.25;
       cur.setEffectiveTimeScale(ts);
     }
+    // goal celebration: the scoring team's outfield players throw both arms up
+    // and hop on the spot. Read from the sim's goal phase, so the shared 2D
+    // engine is not touched.
+    var celeW = 0, celePh = 0;
+    if (cele && cele.team === p.team && !p.isGK && prog === 0 && !pl.getup) {
+      var ct = (cele.t || 0) - 0.45;
+      if (ct > 0) { celeW = Math.min(1, ct / 0.30); celePh = ct; }
+    }
+    pl._cele = celeW;
     pl.mixer.update(dt);
-    if (pl._reach && pl.reach) pl.reach(pl._reach);
+    if (celeW > 0 && pl.cheer) {
+      pl.cheer(celeW);
+      pl.group.position.y += 0.17 * Math.abs(Math.sin(celePh * 6.2)) * celeW;
+    } else if (pl._reach && pl.reach) pl.reach(pl._reach);
   }
 
   return {
