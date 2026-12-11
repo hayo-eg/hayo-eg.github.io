@@ -436,8 +436,10 @@ window.RIG3D = (function () {
     // referee holding the card up: right arm straight overhead
     function armUp(e) {
       if (!baseA || !aR) return;
-      qx.setFromAxisAngle(AX, -2.55 * e);
-      aR.quaternion.copy(baseA.r).multiply(qx);
+      var qz2 = new T.Quaternion();
+      qx.setFromAxisAngle(AX, -2.35 * e);
+      qz2.setFromAxisAngle(ZV, -0.42 * e);
+      aR.quaternion.copy(baseA.r).multiply(qx).multiply(qz2);
       if (fR && baseA.fr) fR.quaternion.copy(baseA.fr);
     }
     var mixer = new T.AnimationMixer(c);
