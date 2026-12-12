@@ -205,7 +205,7 @@ function updateTouchLabels() {
   const hint = document.querySelector('.b-shoot i'); if (hint) hint.style.visibility = has ? 'visible' : 'hidden';
 }
 
-function toggleMute() { SFX.setMuted(!SFX.isMuted()); const t = SFX.isMuted() ? '🔇' : '🔊'; $('btnMute').textContent = t; $('btnMuteSetup').textContent = t; $('pMute').textContent = 'الصوت: ' + (SFX.isMuted() ? 'مكتوم' : 'شغال'); }
+function toggleMute() { SFX.init(); SFX.setMuted(!SFX.isMuted()); const t = SFX.isMuted() ? '🔇' : '🔊'; $('btnMute').textContent = t; $('btnMuteSetup').textContent = t; $('pMute').textContent = 'الصوت: ' + (SFX.isMuted() ? 'مكتوم' : 'شغال'); }
 
 /* ---------- wiring ---------- */
 function showControls(from) {
