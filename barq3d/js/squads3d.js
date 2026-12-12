@@ -13,6 +13,12 @@
     if (window.__redrawPickers) window.__redrawPickers();
   }).catch(function (e) { console.warn('SQUADS not loaded', e); });
 
+  // the sim keeps its own team record; the picker's team (with name, en, pool,
+  // badge) hangs off it as .def
+  function defOf(G, i) {
+    const t = G.teams[i];
+    return (t && (t.def || t)) || null;
+  }
   function squadOf(t) {
     if (!SQ.data || !t) return null;
     const p = SQ.data[t.pool === 'national' ? 'nations' : 'clubs'] || {};
@@ -24,12 +30,12 @@
   // position group; anything past the end of a group keeps the sim's own name
   SQ.apply = function (G) {
     if (!SQ.data || !G || !G.teams || !G.players) return;
-    const key = G.teams.map(t => (t && (t.en || t.name)) || '').join('|');
+    const key = G.teams.map((t, i) => { const d = defOf(G, i); return (d && (d.en || d.name)) || ''; }).join('|');
     if (key === SQ.key) return;
     SQ.key = key;
     const used = {};
     for (const p of G.players) {
-      const sq = squadOf(G.teams[p.team]);
+      const sq = squadOf(defOf(G, p.team));
       if (!sq || !p) continue;
       const g = p.isGK ? 'gk' : (p.grp || 'mid');
       const list = sq.filter(e => e.g === g);
