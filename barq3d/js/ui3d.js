@@ -63,8 +63,6 @@ function drawTeamPicker(i) {
   el.querySelector('.nm').textContent = (i === 0 ? '' : '') + tm.name + ' · ' + tm.en;
   const bar = (n, v) => '<div class="bar"><span style="width:34px">' + n + '</span><i><b style="width:' + ((v - 55) / 40 * 100) + '%"></b></i></div>';
   el.querySelector('.stat').innerHTML = bar('هجوم', tm.atk) + bar('وسط', tm.mid) + bar('دفاع', tm.def) + bar('سرعة', tm.spd);
-  const stars = window.SQUADS ? window.SQUADS.stars(tm, 3) : '';
-  el.querySelector('.stat').innerHTML += stars ? '<div class="squadline">' + stars + '</div>' : '';
   el.querySelectorAll('[data-f]').forEach(b => b.classList.toggle('on', b.dataset.f === UI.forms[i]));
 }
 

@@ -46,12 +46,5 @@
     }
   };
 
-  // headline names for the team card on the setup screen
-  SQ.stars = function (t, n) {
-    const sq = squadOf(t); if (!sq) return '';
-    return sq.filter(e => e.g !== 'gk').slice()
-      .sort((a, b) => ((b.ar ? 1 : 0) - (a.ar ? 1 : 0)) || ((b.ovr || 0) - (a.ovr || 0)))
-      .slice(0, n || 3).map(label).join(' · ');
-  };
   window.SQUADS = SQ;
 })();
