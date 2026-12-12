@@ -1093,6 +1093,7 @@ function initRigged() {
 function syncPlayers(dt, now) {
   const THREE = window.THREE;
   initRigged();
+  if (window.SQUADS) window.SQUADS.apply(G);
   const kits = kitColors(THREE);
   if (!R3._skins) {
     R3._skins = SKIN.map(c => new THREE.Color(c));
