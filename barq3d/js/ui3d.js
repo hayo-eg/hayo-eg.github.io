@@ -227,6 +227,13 @@ window.addEventListener('DOMContentLoaded', () => {
   $('pControls').onclick = () => showControls();
   $('pMenu').onclick = () => { overlay('pause', false); toMenu(); };
   $('pMute').onclick = toggleMute; $('btnMute').onclick = toggleMute; $('btnMuteSetup').onclick = toggleMute;
+  // sound starts off: show the speaker in its muted state straight away
+  (function () {
+    const t = SFX.isMuted() ? '🔇' : '🔊';
+    if ($('btnMute')) $('btnMute').textContent = t;
+    if ($('btnMuteSetup')) $('btnMuteSetup').textContent = t;
+    if ($('pMute')) $('pMute').textContent = 'الصوت: ' + (SFX.isMuted() ? 'مكتوم' : 'شغال');
+  })();
   $('eAgain').onclick = () => { overlay('end', false); startMatch(); };
   $('eMenu').onclick = () => { overlay('end', false); toMenu(); };
   setupTouch(); checkRotate();

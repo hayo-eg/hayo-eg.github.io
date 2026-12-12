@@ -1,7 +1,7 @@
 /* BARQ FC - generated sound (Web Audio, no files) */
 'use strict';
 const SFX = (() => {
-  let ctx = null, master = null, crowdGain = null, muted = false, noiseBuf = null, held = false, active = false, excite = 0;
+  let ctx = null, master = null, crowdGain = null, muted = true, noiseBuf = null, held = false, active = false, excite = 0;
   function init() {
     if (ctx) { if (ctx.state === 'suspended' && !held) ctx.resume(); return; }
     if (held) return;
